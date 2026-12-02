@@ -3584,7 +3584,7 @@ void MainWindow::startFeatureCommand(const CommandDef& def, const QString& editU
   // Project's own selection filter context while it runs (mitcad#217).
   beginCommandScope(def);
   const Selection preselection = editUid.isEmpty() && analysis.isEmpty() ? m_selection : Selection();
-  // A point cloud a window selected: a point cloud tool starting now takes
+  // Fork hook (FORK.md). A point cloud a window selected: a tool starting now takes
   // it (its ChosenCloud), as one its Browser row opened; no later command.
   if (m_pointCloudForTool.isEmpty() && editUid.isEmpty() && !m_selectedPointClouds.isEmpty()) {
     m_pointCloudForTool = m_selectedPointClouds.first();
@@ -7343,7 +7343,7 @@ void MainWindow::onPicked(const Selection& items, Qt::KeyboardModifiers modifier
                    : (sketching && !window) ? modifiers.testFlag(Qt::ControlModifier)
                                             : bool(modifiers & (Qt::ControlModifier | Qt::ShiftModifier));
   Selection next = add ? m_selection : Selection();
-  // A click that does not add takes a window's point clouds away.
+  // Fork hook (FORK.md): a click that does not add takes a window's point clouds away.
   if (!window && !add) {
     setSelectedPointClouds({});
   }
@@ -7362,7 +7362,7 @@ void MainWindow::onPicked(const Selection& items, Qt::KeyboardModifiers modifier
       }
     }
     timing.setDetail(QStringLiteral("%1 item(s)").arg(next.size()));
-    // Point clouds kept by Shift or Ctrl, before an empty selection takes
+    // Fork hook (FORK.md): point clouds kept by Shift or Ctrl, before an empty selection takes
     // them away.
     const QStringList clouds = add ? m_selectedPointClouds : QStringList();
     setSelection(next);
@@ -7402,7 +7402,7 @@ void MainWindow::setSelection(const Selection& items) {
   const bool changed = items != m_selection;
   m_selection = items;
   if (items.isEmpty()) {
-    // Nothing selected (Esc, a click on empty space): nor any point cloud.
+    // Fork hook (FORK.md): nothing selected (Esc, a click on empty space): nor any point cloud.
     setSelectedPointClouds({});
   }
   if (changed) {

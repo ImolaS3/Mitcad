@@ -10,7 +10,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use super::point_clouds::PointCloud;
+use super::point_clouds::{CloudColors, CloudNormals, CloudPoints, PointCloud};
 use super::{Document, ModelError, invalid};
 use crate::kernel::Kernel;
 use crate::transform::Transform;
@@ -190,6 +190,42 @@ impl<K: Kernel> Document<K> {
                 CloudSlice::contains(&planes, half, transform.apply_point(cloud.local_point(i)))
             })
             .collect()
+    }
+
+    /// `point_cloud_points` of a sliced cloud: its points within the slice
+    /// only (`sliced` true, `total` the cloud's points), with their colours
+    /// and normals when it has them.
+    pub(super) fn sliced_points_json(&self, cloud: &PointCloud, slice: &CloudSlice) -> Value {
+        let transform = self.point_cloud_transform(cloud);
+        let kept = self.sliced_indices(cloud, slice);
+        let points = CloudPoints::new(kept.iter().map(|&i| cloud.points.as_slice()[i]).collect());
+        let colors = if cloud.colors.is_empty() {
+            Value::Null
+        } else {
+            json!(
+                CloudColors::new(kept.iter().map(|&i| cloud.colors.as_slice()[i]).collect())
+                    .base64()
+            )
+        };
+        let normals = if cloud.normals.is_empty() {
+            Value::Null
+        } else {
+            json!(
+                CloudNormals::new(kept.iter().map(|&i| cloud.normals.as_slice()[i]).collect())
+                    .base64()
+            )
+        };
+        json!({
+            "name": cloud.name,
+            "count": points.len(),
+            "total": cloud.points.len(),
+            "sliced": true,
+            "linear": transform.linear,
+            "translation": transform.apply_point(cloud.origin),
+            "points": points.base64(),
+            "colors": colors,
+            "normals": normals,
+        })
     }
 }
 
