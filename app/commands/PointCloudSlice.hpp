@@ -13,6 +13,8 @@
 
 namespace mitcad {
 
-CommandDef pointCloudSliceCommand(ChosenCloud chosen);
+class DocumentHost;
+
+CommandDef pointCloudSliceCommand(DocumentHost& host, ChosenCloud chosen);
 
 } // namespace mitcad

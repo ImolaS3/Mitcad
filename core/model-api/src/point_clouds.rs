@@ -564,8 +564,9 @@ pub(crate) fn points_json<K: Kernel>(
     doc: &Document<K>,
     name: &str,
     sliced: bool,
+    slice: Option<&CloudSlice>,
 ) -> Result<Value, ApiError> {
-    Ok(doc.point_cloud_points_json(name, sliced)?)
+    Ok(doc.point_cloud_points_json(name, sliced, slice)?)
 }
 
 /// The `point_cloud_deviation` query: the statistics, the worst points and,

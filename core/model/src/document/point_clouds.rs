@@ -987,10 +987,23 @@ impl<K: Kernel> Document<K> {
     /// which includes the origin), and its colours (bytes, base64) when it
     /// has them. With `sliced`, a sliced cloud's points within its slabs
     /// only (`sliced` true in the answer, `total` the cloud's points).
-    pub fn point_cloud_points_json(&self, name: &str, sliced: bool) -> Result<Value, ModelError> {
+    /// A `slice` given is tested instead of the cloud's own (a panel's
+    /// preview), and implies `sliced`.
+    pub fn point_cloud_points_json(
+        &self,
+        name: &str,
+        sliced: bool,
+        slice: Option<&super::point_cloud_slices::CloudSlice>,
+    ) -> Result<Value, ModelError> {
         let cloud = &self.state.point_clouds[self.cloud_index(name)?];
         let transform = self.point_cloud_transform(cloud);
-        if let Some(slice) = cloud.slice.as_ref().filter(|_| sliced) {
+        let given = slice
+            .cloned()
+            .map(super::point_cloud_slices::CloudSlice::normalized)
+            .transpose()
+            .map_err(invalid)?;
+        let slice = given.as_ref().or(cloud.slice.as_ref().filter(|_| sliced));
+        if let Some(slice) = slice {
             let kept = self.sliced_indices(cloud, slice);
             let points =
                 CloudPoints::new(kept.iter().map(|&i| cloud.points.as_slice()[i]).collect());

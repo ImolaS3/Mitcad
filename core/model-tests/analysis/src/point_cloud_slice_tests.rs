@@ -201,3 +201,21 @@ fn bad_slices_are_refused() {
     );
     assert!(e.contains("no point cloud Nope"), "{e}");
 }
+
+/// A panel's preview: a slice given to `point_cloud_points` is tested
+/// instead of the cloud's own, and nothing changes in the design.
+#[test]
+fn a_slice_is_previewed_without_changing_the_cloud() {
+    let doc = scan();
+    let drawn = query(
+        &doc,
+        json!({"query": "point_cloud_points", "name": "Scan",
+               "slice": {"origin": [0, 0, 3.0], "normal": [0, 0, 1], "thickness": 0.05}}),
+    );
+    assert_eq!(drawn["sliced"], true);
+    assert_eq!(drawn["count"], 1, "{drawn}");
+    assert_eq!(drawn["total"], 136);
+    assert!(query(&doc, json!({"query": "point_clouds"}))[0]["slice"].is_null());
+    let undo = query(&doc, json!({"query": "document"}))["undo"].clone();
+    assert_eq!(undo, "Insert Scan");
+}

@@ -195,9 +195,7 @@ public:
     }
     try {
       PointCloudDrawn drawn = pointCloudDrawnOf(context.queryObject(
-          {{QStringLiteral("query"), QStringLiteral("point_cloud_points")},
-           {QStringLiteral("name"), name},
-           {QStringLiteral("sliced"), true}}));
+          {{QStringLiteral("query"), QStringLiteral("point_cloud_points")}, {QStringLiteral("name"), name}}));
       // A large scan is kept once: the clouds of the panel that is open.
       if (m_read.size() > 2) {
         m_read.clear();

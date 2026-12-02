@@ -40,7 +40,8 @@ Quantity_Color colorOf(const QColor& color) {
 // A cloud's points, from its origin; the transform places them.
 class CloudPoints : public AIS_InteractiveObject {
 public:
-  CloudPoints(PointCloudDrawn cloud, const QColor& plain) : m_cloud(std::move(cloud)), m_plain(plain) {
+  CloudPoints(PointCloudDrawn cloud, const QColor& plain, double size)
+      : m_cloud(std::move(cloud)), m_plain(plain), m_size(size) {
     gp_Trsf place;
     const auto& m = m_cloud.linear;
     const auto& t = m_cloud.translation;
@@ -70,7 +71,7 @@ protected:
       }
     }
     occ::handle<Graphic3d_AspectMarker3d> aspect =
-        new Graphic3d_AspectMarker3d(Aspect_TOM_POINT, colorOf(m_plain), 2.0);
+        new Graphic3d_AspectMarker3d(Aspect_TOM_POINT, colorOf(m_plain), m_size);
     const occ::handle<Graphic3d_Group> group = presentation->NewGroup();
     group->SetGroupPrimitivesAspect(aspect);
     group->AddPrimitiveArray(points);
@@ -80,6 +81,7 @@ protected:
 private:
   PointCloudDrawn m_cloud;
   QColor m_plain;
+  double m_size = 2.0;
 };
 
 } // namespace
@@ -93,11 +95,18 @@ void OcctViewer::setPointClouds(const std::vector<PointCloudDrawn>& clouds) {
   // a shown deviation's points it did not measure dimmed (mitcad#2265).
   const QColor plain = viewColor(ColorRole::DeviationNeutral, m_backgroundDark);
   const QColor dimmed = viewColor(ColorRole::DeviationUnmeasured, m_backgroundDark);
+  // A slice's points over its cloud (Slice Point Cloud).
+  const QColor sliced = viewColor(ColorRole::PreviewTarget, m_backgroundDark);
   for (const PointCloudDrawn& cloud : clouds) {
     if (cloud.count() == 0) {
       continue;
     }
-    occ::handle<AIS_InteractiveObject> object = new CloudPoints(cloud, cloud.unmeasured ? dimmed : plain);
+    PointCloudDrawn shown = cloud;
+    if (shown.highlighted || shown.unmeasured) {
+      shown.colors.clear();
+    }
+    occ::handle<AIS_InteractiveObject> object = new CloudPoints(
+        std::move(shown), cloud.highlighted ? sliced : cloud.unmeasured ? dimmed : plain, cloud.highlighted ? 4.0 : 2.0);
     m_context->Display(object, 0, -1, false);
     m_pointClouds.push_back(object);
   }

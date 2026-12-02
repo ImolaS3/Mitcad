@@ -7352,6 +7352,9 @@ void MainWindow::onPicked(const Selection& items, Qt::KeyboardModifiers modifier
     }
     timing.setDetail(QStringLiteral("%1 item(s)").arg(next.size()));
     setSelection(next);
+    if (!sketching && m_mode == Mode::Idle) {
+      selectPointCloudsInWindow();
+    }
     timing.finish();
     m_viewer->windowSelectionApplied();
     return;

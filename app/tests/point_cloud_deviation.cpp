@@ -72,6 +72,16 @@ void drawnCloudTests() {
   QJsonObject sliced = cloudAnswer();
   sliced.insert(QStringLiteral("sliced"), true);
   CHECK(mitcad::pointCloudDrawnOf(sliced).sliced);
+  // A window selection takes a cloud (seen from above, a pixel per mm): to
+  // the right with all its points inside, to the left with any.
+  mitcad::PointCloudDrawn square;
+  square.name = QStringLiteral("Square");
+  square.points = {0, 0, 0, 10, 0, 0, 10, 10, 0, 0, 10, 0};
+  const auto above = [](const std::array<double, 3>& p) -> std::optional<QPointF> { return QPointF(p[0], p[1]); };
+  CHECK(mitcad::cloudsInWindow({square}, above, QRectF(-1, -1, 12, 12), false) == QStringList{QStringLiteral("Square")});
+  CHECK(mitcad::cloudsInWindow({square}, above, QRectF(-1, -1, 5, 12), false).isEmpty());
+  CHECK(mitcad::cloudsInWindow({square}, above, QRectF(-1, -1, 5, 12), true) == QStringList{QStringLiteral("Square")});
+  CHECK(mitcad::cloudsInWindow({square}, above, QRectF(20, 20, 5, 5), true).isEmpty());
   // The shown ones of the query, in order.
   const QJsonArray entries{QJsonObject{{QStringLiteral("name"), QStringLiteral("A")}},
                            QJsonObject{{QStringLiteral("name"), QStringLiteral("B")}, {QStringLiteral("visible"), false}},

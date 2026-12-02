@@ -3374,6 +3374,19 @@ private:
   // Point Cloud's panel with that file, as if chosen there. False while
   // another command or a sketch is open.
   bool insertPointCloudFile(const QString& path);
+  // A window selection in the view also selects the Browser rows of the
+  // shown point clouds it takes (view/PointClouds.hpp cloudsInWindow).
+  void selectPointCloudsInWindow();
+  // Slice Point Cloud's preview (DocumentHost): the cloud and the slice
+  // tested; the slab points of each sliced or previewed cloud, by name, and
+  // the slice JSON each was asked for.
+  int previewPointCloudSlice(const QString& cloud, const QJsonObject& slice) override;
+  // The slab of a cloud for a slice (asked again only when it changes).
+  void followSlab(const QString& name, const QJsonObject& slice);
+  QString m_slicePreviewCloud;
+  QJsonObject m_slicePreview;
+  QHash<QString, PointCloudDrawn> m_pointCloudSlabs;
+  QHash<QString, QByteArray> m_pointCloudSlabKeys;
   // The cloud a shown Point Cloud Deviation colours and what it measured
   // of it (no cloud: none shown).
   DeviationSample m_deviationSample;

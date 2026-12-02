@@ -10,8 +10,10 @@
 // (mitcad#2516, commands/PointCloudTools.cpp) are registered here too.
 #include "MainWindow.hpp"
 
+#include <array>
 #include <cmath>
 #include <exception>
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -23,6 +25,8 @@
 #include <QtLogging>
 #include <QtMath>
 
+#include <gp_Pnt.hxx>
+
 #include "commands/CommandSupport.hpp"
 #include "commands/PointCloudSlice.hpp"
 #include "commands/PointCloudTools.hpp"
@@ -30,6 +34,7 @@
 #include "framework/DialogFolders.hpp"
 #include "framework/Dialogs.hpp"
 #include "framework/Json.hpp"
+#include "browser/BrowserController.hpp"
 #include "view/PointClouds.hpp"
 
 // The labels of this file's fixed choices for the catalogues: the panel
@@ -201,7 +206,7 @@ void MainWindow::registerPointCloudCommands() {
   m_registry->add(pointCloudAlignCommand(*this, chosen));
   m_registry->add(pointCloudFilterCommand(chosen));
   m_registry->add(pointCloudReconstructCommand(chosen));
-  m_registry->add(pointCloudSliceCommand(chosen));
+  m_registry->add(pointCloudSliceCommand(*this, chosen));
 }
 
 void MainWindow::startPointCloudTool(const QString& command, const QString& name) {
@@ -230,6 +235,28 @@ bool MainWindow::insertPointCloudFile(const QString& path) {
   return chooseInCommand(kInsertCloudId, QStringLiteral("file"), QDir::toNativeSeparators(path));
 }
 
+void MainWindow::selectPointCloudsInWindow() {
+  std::vector<PointCloudDrawn> shown;
+  for (const QString& name : shownPointClouds(m_snapshot.pointClouds)) {
+    if (m_pointCloudPoints.contains(name)) {
+      shown.push_back(m_pointCloudPoints.value(name));
+    }
+  }
+  if (shown.empty()) {
+    return;
+  }
+  const QStringList taken = cloudsInWindow(
+      shown,
+      [this](const std::array<double, 3>& p) -> std::optional<QPointF> {
+        return m_viewer->toWidgetF(gp_Pnt(p[0], p[1], p[2]));
+      },
+      m_viewer->lastWindow(), m_viewer->lastWindowCrossing());
+  if (!taken.isEmpty()) {
+    qDebug().noquote() << QStringLiteral("Window selected point clouds: %1").arg(taken.join(QStringLiteral(", ")));
+    m_controller->browser()->selectPointClouds(taken);
+  }
+}
+
 void MainWindow::movePointCloud(const QString& name) {
   if (m_mode != Mode::Idle || !canChangeModel()) {
     return;
@@ -243,34 +270,83 @@ void MainWindow::movePointCloud(const QString& name) {
 
 void MainWindow::followPointClouds() {
   // Each shown cloud's points, asked again only when its entry (its
-  // placement, its occurrence's, its points' count) changed.
+  // placement, its occurrence's, its points' count) changed; a slice is
+  // drawn over them (followSlab), so it is not part of the key.
   QHash<QString, PointCloudDrawn> points;
   QHash<QString, QByteArray> keys;
+  QStringList sliced;
   for (const QJsonValue& value : m_snapshot.pointClouds) {
-    const QJsonObject entry = value.toObject();
+    QJsonObject entry = value.toObject();
     if (!entry.value(QStringLiteral("visible")).toBool(true)) {
       continue;
     }
     const QString name = entry.value(QStringLiteral("name")).toString();
+    const QJsonObject slice = name == m_slicePreviewCloud ? m_slicePreview
+                                                          : entry.value(QStringLiteral("slice")).toObject();
+    entry.remove(QStringLiteral("slice"));
     const QByteArray key = compactJson(entry);
     if (m_pointCloudKeys.value(name) == key && m_pointCloudPoints.contains(name)) {
       points.insert(name, m_pointCloudPoints.value(name));
       keys.insert(name, key);
-      continue;
+    } else {
+      try {
+        points.insert(name, pointCloudDrawnOf(queryObject(
+                                {{QStringLiteral("query"), QStringLiteral("point_cloud_points")},
+                                 {QStringLiteral("name"), name}})));
+        keys.insert(name, key);
+        // The cloud moved: its slab is asked again.
+        m_pointCloudSlabKeys.remove(name);
+      } catch (const std::exception& e) {
+        qWarning().noquote() << QStringLiteral("Point cloud %1 not read: %2").arg(name, errorText(e));
+        continue;
+      }
     }
-    try {
-      points.insert(name, pointCloudDrawnOf(queryObject(
-                              {{QStringLiteral("query"), QStringLiteral("point_cloud_points")},
-                               {QStringLiteral("name"), name},
-                               {QStringLiteral("sliced"), true}})));
-      keys.insert(name, key);
-    } catch (const std::exception& e) {
-      qWarning().noquote() << QStringLiteral("Point cloud %1 not read: %2").arg(name, errorText(e));
+    if (!slice.isEmpty()) {
+      followSlab(name, slice);
+      sliced << name;
     }
   }
   m_pointCloudPoints = points;
   m_pointCloudKeys = keys;
+  for (const QString& name : m_pointCloudSlabs.keys()) {
+    if (!sliced.contains(name)) {
+      m_pointCloudSlabs.remove(name);
+      m_pointCloudSlabKeys.remove(name);
+    }
+  }
   drawPointClouds();
+}
+
+void MainWindow::followSlab(const QString& name, const QJsonObject& slice) {
+  const QByteArray key = compactJson(slice);
+  if (m_pointCloudSlabKeys.value(name) == key && m_pointCloudSlabs.contains(name)) {
+    return;
+  }
+  try {
+    PointCloudDrawn slab = pointCloudDrawnOf(queryObject({{QStringLiteral("query"), QStringLiteral("point_cloud_points")},
+                                                          {QStringLiteral("name"), name},
+                                                          {QStringLiteral("slice"), slice}}));
+    slab.highlighted = true;
+    m_pointCloudSlabs.insert(name, slab);
+    m_pointCloudSlabKeys.insert(name, key);
+  } catch (const std::exception& e) {
+    // A slice the model refuses (a panel's value being typed): none drawn.
+    m_pointCloudSlabs.remove(name);
+    m_pointCloudSlabKeys.remove(name);
+    qDebug().noquote() << QStringLiteral("Point cloud %1 slice not read: %2").arg(name, errorText(e));
+  }
+}
+
+int MainWindow::previewPointCloudSlice(const QString& cloud, const QJsonObject& slice) {
+  if (cloud != m_slicePreviewCloud || slice != m_slicePreview) {
+    m_slicePreviewCloud = slice.isEmpty() ? QString() : cloud;
+    m_slicePreview = slice;
+    followPointClouds();
+  }
+  if (cloud.isEmpty() || slice.isEmpty() || !m_pointCloudSlabs.contains(cloud)) {
+    return -1;
+  }
+  return static_cast<int>(m_pointCloudSlabs.value(cloud).count());
 }
 
 void MainWindow::drawPointClouds() {
@@ -279,7 +355,16 @@ void MainWindow::drawPointClouds() {
     if (!m_pointCloudPoints.contains(name)) {
       continue;
     }
-    if (name == m_deviationSample.cloud && !m_pointCloudPoints.value(name).sliced) {
+    if (m_pointCloudSlabs.contains(name)) {
+      // A slice: the whole cloud dimmed, its slab's points over it.
+      PointCloudDrawn rest = m_pointCloudPoints.value(name);
+      rest.unmeasured = true;
+      rest.sliced = true;
+      drawn.push_back(std::move(rest));
+      drawn.push_back(m_pointCloudSlabs.value(name));
+      continue;
+    }
+    if (name == m_deviationSample.cloud) {
       // The deviation draws the points it measured; the rest dimmed, so
       // the whole cloud stays in sight (mitcad#2265).
       PointCloudDrawn rest = unmeasuredPoints(m_pointCloudPoints.value(name), m_deviationSample);

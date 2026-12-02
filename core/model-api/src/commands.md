@@ -33574,7 +33574,9 @@ The `point_clouds` query lists each cloud's `slice` (null without one).
 `point_cloud_points` with `"sliced": true` gives a sliced cloud's points
 within its slabs only, with their colours and normals, and `sliced` true
 and `total` (the cloud's points) in the answer; without `sliced` (as
-before) every point. A filtered cloud has no slice.
+before) every point. `point_cloud_points` given a `slice` (the fields
+above) tests that slice instead of the cloud's own and answers the same
+way, changing nothing: a panel's preview. A filtered cloud has no slice.
 
 Refusals: a thickness of zero or less, no normal, a `count` over 1
 without `spacing` or `axis`, both, and an axis along the normal.

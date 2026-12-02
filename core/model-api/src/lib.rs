@@ -1618,6 +1618,8 @@ named_enum! {
             name: String,
             #[serde(default)]
             sliced: bool,
+            #[serde(default)]
+            slice: Option<mitcad_model::CloudSlice>,
         },
         "point_cloud_deviation" => PointCloudDeviation(Box<point_clouds::DeviationQuery>),
         // A point file for Insert Points (mitcad#2232, `sketch.rs`).
@@ -2603,9 +2605,11 @@ impl<K: Kernel> DocumentApi<K> for Document<K> {
             Query::PrintServiceCheck(query) => print_service::query(self, &query)?,
             // Point clouds and Point Cloud Deviation (mitcad#2240).
             Query::PointClouds => point_clouds::clouds_json(self),
-            Query::PointCloudPoints { name, sliced } => {
-                point_clouds::points_json(self, &name, sliced)?
-            }
+            Query::PointCloudPoints {
+                name,
+                sliced,
+                slice,
+            } => point_clouds::points_json(self, &name, sliced, slice.as_ref())?,
             Query::PointCloudDeviation(query) => point_clouds::deviation_json(self, *query)?,
             // A point file for Insert Points (mitcad#2232).
             Query::PointsInfo { path } => sketch::points_info_json(&path)?,
