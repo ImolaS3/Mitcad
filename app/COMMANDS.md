@@ -38156,8 +38156,9 @@ body. Not MitCad's Align Point Cloud, which moves a cloud onto a body or
 another cloud. Reached from Insert, a cloud's Browser menu and the view's
 right-click menu for selected clouds.
 
-- **Inputs:** Point Cloud; Base (Flat Face, As Scanned) with Flip Base;
-  X Axis (Side Face, Round Face, Two Points, As Scanned) with Flip X;
+- **Inputs:** Point Cloud; Base (3 Points, the default, Flat Face, As
+  Scanned) with Flip Base; X Axis (Side Face, Side 3 Points, Round Face,
+  Two Points, As Scanned) with Flip X;
   Origin (Middle of Scan, Picked Point).
 - **Clicks:** on the scan's points (a plane through the cloud's middle
   facing the view, the cloud's point under the pointer taken, as Align
@@ -38165,8 +38166,12 @@ right-click menu for selected clouds.
   then the origin point; the panel and the view hint say which. A face
   click fits the model's `point_cloud_patch_fit` (commands.md "Point
   cloud patch fits") to the points within 25 pixels of it: a plane, or a
-  cylinder for Round Face. Backspace takes the last click back; changing
-  a choice drops its click.
+  cylinder for Round Face. 3 Points (and Side 3 Points) take the plane
+  through three clicked points instead, its normal facing the viewer as a
+  face's, refused when the third lies on the line of the first two:
+  scans without a clean flat face, or a steadier plane than a fit. Backspace
+  takes the last click back (a three-point plane with its third point);
+  changing a choice drops its clicks.
 - **Frame:** the base's plane becomes XY, the outside of the face clicked
   facing down (the scan stands on XY). X: the edge the side face makes
   with the base, the round face's axis, or the line from the first point
@@ -38175,7 +38180,7 @@ right-click menu for selected clouds.
   the box's bottom goes onto XY at the middle. Base and X as scanned with
   the middle centres the scan on the origin.
 - **Preview and OK:** the clicked areas are drawn (a ring each, the
-  round face's axis, crosses at points); once every click is in, the
+  round face's axis, crosses at points, the triangle of three points); once every click is in, the
   cloud is drawn where it goes (`DocumentHost::previewPointCloudMotion`)
   with the marks. The panel's note gives each fit's points and flatness,
   or the round face's diameter. OK runs one `move_point_cloud`: one undo

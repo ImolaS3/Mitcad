@@ -3,7 +3,8 @@
 // to Origin"). A scan comes in wherever the scanner put it, at a slant and
 // far from the origin. This command squares it up as Fusion's Align does
 // for a body, by clicks on its points:
-// - Base: a flat area clicked is fitted with a plane (the model's
+// - Base: three points clicked give a plane (scans without a clean flat
+//   face), or a flat area clicked is fitted with a plane (the model's
 //   `point_cloud_patch_fit`), which becomes the XY plane, the scan standing
 //   on it (the outside of the face clicked faces down). "As Scanned" keeps
 //   the scan's tilt.
@@ -76,6 +77,10 @@ const QString kFlipX = QStringLiteral("flip_x");
 const QString kPicks = QStringLiteral("picks");
 const QString kView = QStringLiteral("view");
 const QString kXPoints = QStringLiteral("x_points");
+// Three points clicked for the base's plane, or for a side's (X by Side 3
+// Points); with the third, the plane is kept as "base" or "x".
+const QString kBasePoints = QStringLiteral("base_points");
+const QString kSidePoints = QStringLiteral("x_side_points");
 
 // A click fits the points within this many pixels of it: zoom in for a
 // smaller area.
@@ -270,14 +275,20 @@ std::optional<gp_XYZ> pointUnderPointer(const PointCloudDrawn& cloud, const gp_P
 }
 
 // What the next click in the view is for.
-enum class Step { None, Base, XFace, XRound, XPoint, Origin };
+enum class Step { None, Base, Base3, XFace, XSide3, XRound, XPoint, Origin };
 
 Step nextStep(const CommandState& state) {
   const QJsonObject picks = state.object(kPicks);
   if (state.choice(kBase) == QStringLiteral("face") && !picks.contains(kBase)) {
     return Step::Base;
   }
+  if (state.choice(kBase) == QStringLiteral("points") && !picks.contains(kBase)) {
+    return Step::Base3;
+  }
   const QString x = state.choice(kXBy);
+  if (x == QStringLiteral("side3") && !picks.contains(QStringLiteral("x"))) {
+    return Step::XSide3;
+  }
   if (x == QStringLiteral("edge") && !picks.contains(QStringLiteral("x"))) {
     return Step::XFace;
   }
@@ -297,6 +308,12 @@ QString stepHint(Step step, const CommandState& state) {
   switch (step) {
   case Step::Base:
     return QObject::tr("Click a flat face of the scan: it becomes the ground (the XY plane).");
+  case Step::Base3:
+    return QObject::tr("Click point %1 of 3 on the base: the plane through them becomes the ground (the XY plane).")
+        .arg(state.object(kPicks).value(kBasePoints).toArray().size() + 1);
+  case Step::XSide3:
+    return QObject::tr("Click point %1 of 3 on a side: the edge its plane makes with the base lies along X.")
+        .arg(state.object(kPicks).value(kSidePoints).toArray().size() + 1);
   case Step::XFace:
     return QObject::tr("Click a side face: the edge it makes with the base lies along X.");
   case Step::XRound:
@@ -320,6 +337,46 @@ void dropPick(CommandState& state, const QString& key) {
   state.setObject(kPicks, picks);
 }
 
+// A point clicked for a plane through three: added to `list`; with the
+// third, the plane through them is kept as `plane`, its normal facing the
+// viewer (the outside of the face), as a face's fit is. False, with why,
+// for a point on the line of the first two.
+bool addPlanePoint(QJsonObject& picks, const QString& list, const QString& plane, const gp_XYZ& hit,
+                   const std::optional<gp_Dir>& toward, QString* why) {
+  QJsonArray points = picks.value(list).toArray();
+  if (points.size() >= 3) {
+    return false;
+  }
+  points.append(pointJson(hit));
+  if (points.size() == 3) {
+    const std::optional<gp_XYZ> a = xyzOf(points.at(0));
+    const std::optional<gp_XYZ> b = xyzOf(points.at(1));
+    if (!a || !b) {
+      return false;
+    }
+    gp_XYZ normal = (*b - *a).Crossed(hit - *a);
+    const double size = std::max({(*b - *a).Modulus(), (hit - *a).Modulus(), (hit - *b).Modulus()});
+    if (normal.Modulus() < 1e-3 * size * size) {
+      *why = QObject::tr("The three points lie on a line: click a third point away from the line of the first two.");
+      return false;
+    }
+    normal /= normal.Modulus();
+    if (toward && normal.Dot(toward->XYZ()) < 0.0) {
+      normal.Reverse();
+    }
+    const gp_XYZ middle = (*a + *b + hit) / 3.0;
+    const double reach = std::max({(*a - middle).Modulus(), (*b - middle).Modulus(), (hit - middle).Modulus()});
+    picks.insert(plane, QJsonObject{{QStringLiteral("shape"), QStringLiteral("plane")},
+                                    {QStringLiteral("origin"), pointJson(middle)},
+                                    {QStringLiteral("normal"), pointJson(normal)},
+                                    {QStringLiteral("points"), 3},
+                                    {QStringLiteral("three"), true},
+                                    {QStringLiteral("pick_radius"), reach}});
+  }
+  picks.insert(list, points);
+  return true;
+}
+
 // Where the scan goes: the design point `at` goes to the origin, `x`, `y`
 // and `z` (unit, right-handed) along the design's X, Y and Z.
 struct Frame {
@@ -334,7 +391,7 @@ std::optional<Frame> frameOf(const CommandState& state, QString* why) {
   const QJsonObject picks = state.object(kPicks);
   gp_XYZ z(0.0, 0.0, 1.0);
   std::optional<gp_XYZ> ground;
-  if (state.choice(kBase) == QStringLiteral("face")) {
+  if (state.choice(kBase) == QStringLiteral("face") || state.choice(kBase) == QStringLiteral("points")) {
     const QJsonObject base = picks.value(kBase).toObject();
     const std::optional<gp_XYZ> origin = xyzOf(base.value(QStringLiteral("origin")));
     const std::optional<gp_XYZ> normal = unitOf(base.value(QStringLiteral("normal")));
@@ -351,7 +408,7 @@ std::optional<Frame> frameOf(const CommandState& state, QString* why) {
   }
   const QString xBy = state.choice(kXBy);
   gp_XYZ along(1.0, 0.0, 0.0);
-  if (xBy == QStringLiteral("edge")) {
+  if (xBy == QStringLiteral("edge") || xBy == QStringLiteral("side3")) {
     const std::optional<gp_XYZ> side =
         unitOf(picks.value(QStringLiteral("x")).toObject().value(QStringLiteral("normal")));
     if (!side) {
@@ -467,7 +524,9 @@ QString fitsText(const CommandState& state) {
   QStringList parts;
   const auto mm = [](double value) { return QStringLiteral("%1 mm").arg(value, 0, 'f', 3); };
   const QJsonObject base = picks.value(kBase).toObject();
-  if (!base.isEmpty()) {
+  if (base.value(QStringLiteral("three")).toBool()) {
+    parts << QObject::tr("Base: the plane through 3 points");
+  } else if (!base.isEmpty()) {
     parts << QObject::tr("Base: %1 points, flat within %2")
                  .arg(base.value(QStringLiteral("points")).toInt())
                  .arg(mm(base.value(QStringLiteral("rms_mm")).toDouble()));
@@ -475,6 +534,8 @@ QString fitsText(const CommandState& state) {
   const QJsonObject x = picks.value(QStringLiteral("x")).toObject();
   if (x.value(QStringLiteral("shape")).toString() == QStringLiteral("cylinder")) {
     parts << QObject::tr("Round face: diameter %1").arg(mm(2.0 * x.value(QStringLiteral("radius")).toDouble()));
+  } else if (x.value(QStringLiteral("three")).toBool()) {
+    parts << QObject::tr("Side: the plane through 3 points");
   } else if (!x.isEmpty()) {
     parts << QObject::tr("Side face: %1 points, flat within %2")
                  .arg(x.value(QStringLiteral("points")).toInt())
@@ -490,17 +551,18 @@ CommandDef pointCloudOriginCommand(DocumentHost& host, ChosenCloud chosen) {
   def.id = QStringLiteral("insert.align_point_cloud_origin");
   def.name = QObject::tr("Align Point Cloud to Origin");
   def.icon = QStringLiteral("point-cloud-align");
-  def.tooltip = QObject::tr("Squares a scan to the origin: click a flat face "
-                            "for the ground and a side or round "
-                            "face for the X axis");
+  def.tooltip = QObject::tr("Squares a scan to the origin: click three points or a flat face for the ground, "
+                            "then a side or a round face for the X axis");
   def.keywords = {QStringLiteral("scan"),   QStringLiteral("align"),  QStringLiteral("origin"),
                   QStringLiteral("level"),  QStringLiteral("square"), QStringLiteral("center"),
                   QStringLiteral("centre"), QStringLiteral("ground"), QStringLiteral("point cloud")};
   def.modelCommand = true;
   def.editedKind = QStringLiteral("point cloud");
-  const QVector<QPair<QString, QString>> bases = {{QStringLiteral("face"), QStringLiteral("Flat Face")},
+  const QVector<QPair<QString, QString>> bases = {{QStringLiteral("points"), QStringLiteral("3 Points")},
+                                                  {QStringLiteral("face"), QStringLiteral("Flat Face")},
                                                   {QStringLiteral("keep"), QStringLiteral("As Scanned")}};
   const QVector<QPair<QString, QString>> xBys = {{QStringLiteral("edge"), QStringLiteral("Side Face")},
+                                                 {QStringLiteral("side3"), QStringLiteral("Side 3 Points")},
                                                  {QStringLiteral("round"), QStringLiteral("Round Face")},
                                                  {QStringLiteral("points"), QStringLiteral("Two Points")},
                                                  {QStringLiteral("keep"), QStringLiteral("As Scanned")}};
@@ -515,20 +577,23 @@ CommandDef pointCloudOriginCommand(DocumentHost& host, ChosenCloud chosen) {
             state.setObject(kPicks, QJsonObject());
             keepView(state, context);
           }),
-      choiceInput(kBase, QObject::tr("Base"), bases, QStringLiteral("face"))
-          .withTooltip(QObject::tr("The ground the scan stands on: a flat face "
-                                   "clicked becomes the XY plane, or "
-                                   "the scan keeps its tilt"))
-          .withOnChange([](CommandState& state, const CommandContext&) { dropPick(state, kBase); }),
+      choiceInput(kBase, QObject::tr("Base"), bases, QStringLiteral("points"))
+          .withTooltip(QObject::tr("The ground the scan stands on: the plane through three points clicked, or a flat "
+                                   "face clicked, becomes the XY plane; or the scan keeps its tilt"))
+          .withOnChange([](CommandState& state, const CommandContext&) {
+            dropPick(state, kBase);
+            dropPick(state, kBasePoints);
+          }),
       flipInput(kFlipBase, QObject::tr("Flip Base"))
           .withTooltip(QObject::tr("Turn the scan upside down: it hangs below the XY plane")),
       choiceInput(kXBy, QObject::tr("X Axis"), xBys, QStringLiteral("edge"))
-          .withTooltip(QObject::tr("What lies along X: the edge a side face makes with the base, "
-                                   "the axis of a "
-                                   "round face, the line through two points, or as scanned"))
+          .withTooltip(QObject::tr("What lies along X: the edge a side face (or the plane through three points "
+                                   "on a side) makes with the base, the axis of a round face, the line through "
+                                   "two points, or as scanned"))
           .withOnChange([](CommandState& state, const CommandContext&) {
             dropPick(state, QStringLiteral("x"));
             dropPick(state, kXPoints);
+            dropPick(state, kSidePoints);
           }),
       flipInput(kFlipX, QObject::tr("Flip X")).withTooltip(QObject::tr("Turn the scan half round about Z")),
       choiceInput(kOrigin, QObject::tr("Origin"), origins, QStringLiteral("middle"))
@@ -580,7 +645,17 @@ CommandDef pointCloudOriginCommand(DocumentHost& host, ChosenCloud chosen) {
       return false;
     }
     QJsonObject picks = state.object(kPicks);
-    if (step == Step::XPoint) {
+    if (step == Step::Base3 || step == Step::XSide3) {
+      QString why;
+      const bool base = step == Step::Base3;
+      if (!addPlanePoint(picks, base ? kBasePoints : kSidePoints, base ? kBase : QStringLiteral("x"), *hit,
+                         context.towardViewer(gp_Pnt(*hit)), &why)) {
+        if (!why.isEmpty()) {
+          host.showStatus(why, NoticeLevel::Warning);
+        }
+        return false;
+      }
+    } else if (step == Step::XPoint) {
       QJsonArray points = picks.value(kXPoints).toArray();
       points.append(pointJson(*hit));
       picks.insert(kXPoints, points);
@@ -618,14 +693,29 @@ CommandDef pointCloudOriginCommand(DocumentHost& host, ChosenCloud chosen) {
   // Backspace takes the last click back.
   def.backspace = [](CommandState& state, const CommandContext&) {
     QJsonObject picks = state.object(kPicks);
+    // A plane of three points goes with its third point.
+    const auto takeLast = [&picks](const QString& list, const QString& plane) {
+      QJsonArray points = picks.value(list).toArray();
+      if (points.isEmpty()) {
+        return false;
+      }
+      points.removeLast();
+      picks.insert(list, points);
+      picks.remove(plane);
+      return true;
+    };
     if (picks.contains(kOrigin)) {
       picks.remove(kOrigin);
     } else if (!picks.value(kXPoints).toArray().isEmpty()) {
       QJsonArray points = picks.value(kXPoints).toArray();
       points.removeLast();
       picks.insert(kXPoints, points);
+    } else if (takeLast(kSidePoints, QStringLiteral("x"))) {
+      // the side's last point and its plane
     } else if (picks.contains(QStringLiteral("x"))) {
       picks.remove(QStringLiteral("x"));
+    } else if (takeLast(kBasePoints, kBase)) {
+      // the base's last point and its plane
     } else if (picks.contains(kBase)) {
       picks.remove(kBase);
     } else {
@@ -689,13 +779,31 @@ CommandDef pointCloudOriginCommand(DocumentHost& host, ChosenCloud chosen) {
       }
     }
     std::vector<gp_XYZ> points;
+    for (const QString& list : {kBasePoints, kSidePoints}) {
+      std::vector<gp_XYZ> corners;
+      for (const QJsonValue& value : picks.value(list).toArray()) {
+        if (const std::optional<gp_XYZ> p = xyzOf(value)) {
+          corners.push_back(*p);
+          points.push_back(*p);
+        }
+      }
+      // The triangle of the points clicked so far.
+      for (std::size_t k = 1; k < corners.size(); ++k) {
+        lines.push_back({gp_Pnt(corners[k - 1]), gp_Pnt(corners[k])});
+      }
+      if (corners.size() == 3) {
+        lines.push_back({gp_Pnt(corners[2]), gp_Pnt(corners[0])});
+      }
+    }
+    std::vector<gp_XYZ> line;
     for (const QJsonValue& value : picks.value(kXPoints).toArray()) {
       if (const std::optional<gp_XYZ> p = xyzOf(value)) {
+        line.push_back(*p);
         points.push_back(*p);
       }
     }
-    if (points.size() == 2) {
-      lines.push_back({gp_Pnt(points[0]), gp_Pnt(points[1])});
+    if (line.size() == 2) {
+      lines.push_back({gp_Pnt(line[0]), gp_Pnt(line[1])});
     }
     if (const std::optional<gp_XYZ> p = xyzOf(picks.value(kOrigin))) {
       points.push_back(*p);
