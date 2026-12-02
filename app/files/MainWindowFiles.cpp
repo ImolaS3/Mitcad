@@ -1604,12 +1604,26 @@ void MainWindow::insertSvg() {
 }
 
 void MainWindow::insertPoints() {
-  const QString path = dialogOpenFileName(this, tr("Insert Points"), dialogFolder(DialogGroup::Import),
-                                          tr("Point files (*.csv *.txt *.dat);;All files (*)"));
+  const QString path = dialogOpenFileName(
+      this, tr("Insert Points"), dialogFolder(DialogGroup::Import),
+      tr("Point files (*.csv *.txt *.dat);;Point clouds (*.ply *.asc *.xyz *.pts);;All files (*)"));
   if (path.isEmpty()) {
     return;
   }
   rememberDialogFolder(DialogGroup::Import, path);
+  // A scan's file is a point cloud, not a sketch's points: Insert > Point
+  // Cloud takes it.
+  static const QStringList scans{QStringLiteral("ply"), QStringLiteral("asc"), QStringLiteral("xyz"),
+                                 QStringLiteral("pts")};
+  if (scans.contains(QFileInfo(path).suffix().toLower())) {
+    if (!insertPointCloudFile(path)) {
+      sheetWarning(this, tr("Insert Points"),
+                   tr("%1 is a point cloud. Finish the sketch or command that is open, then use "
+                      "Insert › Point Cloud.")
+                       .arg(QFileInfo(path).fileName()));
+    }
+    return;
+  }
   QString error;
   if (!importPointFile(path, true, &error) && !error.isEmpty()) {
     qWarning().noquote() << QStringLiteral("Could not insert %1: %2").arg(path, error);

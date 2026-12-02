@@ -13,6 +13,7 @@ namespace mitcad {
 PointCloudDrawn pointCloudDrawnOf(const QJsonObject& answer) {
   PointCloudDrawn drawn;
   drawn.name = answer.value(QStringLiteral("name")).toString();
+  drawn.sliced = answer.value(QStringLiteral("sliced")).toBool();
   const QByteArray points = QByteArray::fromBase64(answer.value(QStringLiteral("points")).toString().toLatin1());
   const std::size_t count = static_cast<std::size_t>(points.size()) / 12;
   drawn.points.resize(count * 3);

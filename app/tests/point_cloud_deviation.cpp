@@ -67,6 +67,11 @@ void drawnCloudTests() {
   QJsonObject odd = cloudAnswer();
   odd.insert(QStringLiteral("colors"), QStringLiteral("AAAA"));
   CHECK(mitcad::pointCloudDrawnOf(odd).colors.empty());
+  // A sliced cloud's answer (`point_cloud_points` with `sliced`) is marked.
+  CHECK(!drawn.sliced);
+  QJsonObject sliced = cloudAnswer();
+  sliced.insert(QStringLiteral("sliced"), true);
+  CHECK(mitcad::pointCloudDrawnOf(sliced).sliced);
   // The shown ones of the query, in order.
   const QJsonArray entries{QJsonObject{{QStringLiteral("name"), QStringLiteral("A")}},
                            QJsonObject{{QStringLiteral("name"), QStringLiteral("B")}, {QStringLiteral("visible"), false}},

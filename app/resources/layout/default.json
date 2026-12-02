@@ -191,6 +191,7 @@
             "file.import",
             "insert.image_reference",
             "insert.point_cloud",
+            "insert.slice_point_cloud",
             "insert.decal"
           ]
         },

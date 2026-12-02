@@ -24,6 +24,7 @@
 #include <QtMath>
 
 #include "commands/CommandSupport.hpp"
+#include "commands/PointCloudSlice.hpp"
 #include "commands/PointCloudTools.hpp"
 #include "framework/CommandRegistry.hpp"
 #include "framework/DialogFolders.hpp"
@@ -200,6 +201,7 @@ void MainWindow::registerPointCloudCommands() {
   m_registry->add(pointCloudAlignCommand(*this, chosen));
   m_registry->add(pointCloudFilterCommand(chosen));
   m_registry->add(pointCloudReconstructCommand(chosen));
+  m_registry->add(pointCloudSliceCommand(chosen));
 }
 
 void MainWindow::startPointCloudTool(const QString& command, const QString& name) {
@@ -213,6 +215,19 @@ void MainWindow::startPointCloudTool(const QString& command, const QString& name
   m_pointCloudForTool = name;
   startFeatureCommand(*def);
   m_pointCloudForTool.clear();
+}
+
+bool MainWindow::insertPointCloudFile(const QString& path) {
+  if (m_mode != Mode::Idle || !canChangeModel()) {
+    return false;
+  }
+  const CommandDef* def = m_registry->find(kInsertCloudId);
+  if (def == nullptr) {
+    return false;
+  }
+  startFeatureCommand(*def);
+  qDebug().noquote() << QStringLiteral("Insert Points: %1 handed to Point Cloud").arg(QFileInfo(path).fileName());
+  return chooseInCommand(kInsertCloudId, QStringLiteral("file"), QDir::toNativeSeparators(path));
 }
 
 void MainWindow::movePointCloud(const QString& name) {
@@ -246,7 +261,8 @@ void MainWindow::followPointClouds() {
     try {
       points.insert(name, pointCloudDrawnOf(queryObject(
                               {{QStringLiteral("query"), QStringLiteral("point_cloud_points")},
-                               {QStringLiteral("name"), name}})));
+                               {QStringLiteral("name"), name},
+                               {QStringLiteral("sliced"), true}})));
       keys.insert(name, key);
     } catch (const std::exception& e) {
       qWarning().noquote() << QStringLiteral("Point cloud %1 not read: %2").arg(name, errorText(e));
@@ -263,7 +279,7 @@ void MainWindow::drawPointClouds() {
     if (!m_pointCloudPoints.contains(name)) {
       continue;
     }
-    if (name == m_deviationSample.cloud) {
+    if (name == m_deviationSample.cloud && !m_pointCloudPoints.value(name).sliced) {
       // The deviation draws the points it measured; the rest dimmed, so
       // the whole cloud stays in sight (mitcad#2265).
       PointCloudDrawn rest = unmeasuredPoints(m_pointCloudPoints.value(name), m_deviationSample);

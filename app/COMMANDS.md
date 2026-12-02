@@ -38061,3 +38061,40 @@ with no change of its own:
 - **A design inserted with options** lists its items as its options give
   them: changing an option in the component's Options changes the rows,
   and an item whose quantity becomes 0 leaves the list.
+
+## Slice Point Cloud
+
+A point cloud shown only within thin slabs about a plane, to trace a
+scan's section in a sketch (`commands.md` "Point cloud slices";
+`commands/PointCloudSlice.cpp`, registered by
+`MainWindow::registerPointCloudCommands`).
+
+- **Insert › Slice Point Cloud** `insert.slice_point_cloud` (the Insert
+  group of the Solid tab, after Point Cloud; icon `point-cloud`; also a
+  cloud's row menu in the Browser, after *Reconstruct Mesh*, starting with
+  that cloud): *Point Cloud* (`cloud`), *Sections* (`sections`: Off,
+  Single (default), Parallel, Radial), *Plane* (`plane`: XY Plane, XZ
+  Plane, YZ Plane, Picked Plane or Face), *Picked Plane* (`picked_plane`, a
+  construction plane or a planar face; with Picked Plane or Face),
+  *Distance* (`offset`, `0 mm`, along the plane's normal; not with
+  Radial), *Thickness* (`thickness`, `0.5 mm`), *Count* (`count`, 5;
+  Parallel and Radial), *Spacing* (`spacing`, `1 mm`; Parallel), *Axis*
+  (`axis`: X Axis, Y Axis, Z Axis (default), Picked Axis; Radial),
+  *Picked Axis* (`picked_axis`: a construction axis, a straight edge or a
+  round face) and *Add Construction Plane* (`construction_plane`, off).
+  The plane is the model's `section_plane` of the choice moved by
+  Distance; Radial's first slab is the plane through the axis facing the
+  chosen plane's normal most. OK runs `set_point_cloud_slice` (Off takes
+  the slice off) and, with Add Construction Plane, adds a construction
+  plane at the first slab's middle (an offset of the origin plane, else a
+  fixed plane there) to sketch the outline on, one undo step.
+- **View:** the window asks `point_cloud_points` with `sliced`, so a
+  sliced cloud draws its slabs' points only; Align Point Cloud's point
+  pairs are picked from those. A deviation's unmeasured points are not
+  drawn apart for a sliced cloud.
+- **Insert Points** given a `.ply`, `.asc`, `.xyz` or `.pts` file hands it
+  to Insert › Point Cloud's panel, the file filled in (logged `Insert
+  Points: scan.ply handed to Point Cloud`); while a sketch or another
+  command is open it says to use Insert › Point Cloud instead.
+- **Log line:** `Sliced point cloud Scan: single, plane xy, 0.500 mm thick`
+  (`, construction plane added`), `Slice of point cloud Scan off`.

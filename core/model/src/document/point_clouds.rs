@@ -252,6 +252,9 @@ pub struct PointCloud {
     /// coordinates, when it has them (zero where a point's is unusable).
     #[serde(default, skip_serializing_if = "CloudNormals::is_empty")]
     pub normals: CloudNormals,
+    /// The slabs it is shown in, when sliced (point_cloud_slices.rs).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub slice: Option<super::point_cloud_slices::CloudSlice>,
 }
 
 /// The unit normals of a cloud's points, stored as its points are (x, y, z
@@ -352,6 +355,7 @@ impl PointCloud {
                     )
                 })
                 .unwrap_or_default(),
+            slice: None,
         })
     }
 
@@ -369,6 +373,11 @@ impl PointCloud {
         }
         if !self.normals.is_empty() && self.normals.len() != self.points.len() {
             return bad("its normals do not match its points");
+        }
+        if let Some(slice) = &self.slice
+            && slice.clone().normalized().is_err()
+        {
+            return bad("its slice is not a valid one");
         }
         if !self
             .origin
@@ -964,6 +973,7 @@ impl<K: Kernel> Document<K> {
                         "count": cloud.points.len(),
                         "colored": !cloud.colors.is_empty(),
                         "normals": !cloud.normals.is_empty(),
+                        "slice": cloud.slice,
                         "bounds": [min, max],
                     })
                 })
@@ -975,10 +985,46 @@ impl<K: Kernel> Document<K> {
     /// of little-endian floats from its origin, with the transform that
     /// takes them into the design (`linear`, row by row, and `translation`,
     /// which includes the origin), and its colours (bytes, base64) when it
-    /// has them.
-    pub fn point_cloud_points_json(&self, name: &str) -> Result<Value, ModelError> {
+    /// has them. With `sliced`, a sliced cloud's points within its slabs
+    /// only (`sliced` true in the answer, `total` the cloud's points).
+    pub fn point_cloud_points_json(&self, name: &str, sliced: bool) -> Result<Value, ModelError> {
         let cloud = &self.state.point_clouds[self.cloud_index(name)?];
         let transform = self.point_cloud_transform(cloud);
+        if let Some(slice) = cloud.slice.as_ref().filter(|_| sliced) {
+            let kept = self.sliced_indices(cloud, slice);
+            let points =
+                CloudPoints::new(kept.iter().map(|&i| cloud.points.as_slice()[i]).collect());
+            let pick = |colors: bool| -> Value {
+                if colors && !cloud.colors.is_empty() {
+                    json!(
+                        CloudColors::new(
+                            kept.iter().map(|&i| cloud.colors.as_slice()[i]).collect()
+                        )
+                        .base64()
+                    )
+                } else if !colors && !cloud.normals.is_empty() {
+                    json!(
+                        CloudNormals::new(
+                            kept.iter().map(|&i| cloud.normals.as_slice()[i]).collect()
+                        )
+                        .base64()
+                    )
+                } else {
+                    Value::Null
+                }
+            };
+            return Ok(json!({
+                "name": cloud.name,
+                "count": points.len(),
+                "total": cloud.points.len(),
+                "sliced": true,
+                "linear": transform.linear,
+                "translation": transform.apply_point(cloud.origin),
+                "points": points.base64(),
+                "colors": pick(true),
+                "normals": pick(false),
+            }));
+        }
         Ok(json!({
             "name": cloud.name,
             "count": cloud.points.len(),

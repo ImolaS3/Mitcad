@@ -6165,6 +6165,9 @@ pub use point_cloud_tools::{
     AlignSettings, AlignStart, AlignTarget, Alignment, CloudFilter, CloudFiltered,
     CloudReconstructed, DEFAULT_ALIGN_SAMPLES,
 };
+// Point cloud slices: a cloud shown only within thin slabs about a plane.
+mod point_cloud_slices;
+pub use point_cloud_slices::{CloudSlice, MAX_SLICE_COUNT};
 // Several features' definitions replaced in one command, one recompute
 // (mitcad#2495).
 mod feature_edits;

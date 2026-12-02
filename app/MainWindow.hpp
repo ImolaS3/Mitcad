@@ -3370,6 +3370,10 @@ private:
   // Browser row gave, taken by the panel when it starts.
   void startPointCloudTool(const QString& command, const QString& name) override;
   QString m_pointCloudForTool;
+  // Insert Points given a scan's file (.ply, .asc, .xyz, .pts): Insert >
+  // Point Cloud's panel with that file, as if chosen there. False while
+  // another command or a sketch is open.
+  bool insertPointCloudFile(const QString& path);
   // The cloud a shown Point Cloud Deviation colours and what it measured
   // of it (no cloud: none shown).
   DeviationSample m_deviationSample;
