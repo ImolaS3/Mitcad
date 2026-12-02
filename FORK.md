@@ -24,7 +24,6 @@ an existing reader. Hooks in C++ that call our code are marked
 | `core/model-tests/analysis/src/point_cloud_slice_tests.rs` | Slice Point Cloud's model tests |
 | `app/commands/PointCloudSlice.cpp`, `.hpp` | Slice Point Cloud's panel and drag handles |
 | `app/MainWindowScanTools.cpp` | Our `MainWindow` members: slabs drawn over clouds, Insert Points handing scans on, window selection of clouds |
-| `app/browser/BrowserPanelScan.cpp` | Our `BrowserPanel` member: selecting clouds' rows |
 | `app/view/PointCloudWindow.cpp`, `.hpp` | Which clouds a window selection takes |
 | `app/tests/point_cloud_window.cpp`, `app/tests/unit/point_cloud_window.cmake` | Unit tests of the two above |
 
@@ -59,7 +58,7 @@ Slice Point Cloud (fork PR 2):
 | `app/MainWindow.hpp` | One block declaring our members (defined in `MainWindowScanTools.cpp`) |
 | `app/MainWindow.cpp` | A window selection also selects point clouds; a click or an empty selection clears them; a point cloud tool starts with the selected cloud (marked hooks in `onPicked`, `setSelection`, `startFeatureCommand`) |
 | `app/browser/DocumentHost.hpp` | `previewPointCloudSlice` |
-| `app/browser/BrowserPanel.hpp` | Declares `selectPointClouds` |
+| `app/browser/BrowserPanel.hpp`, `.cpp` | `selectPointClouds`, which selects clouds' rows (it stays in MitCad's file because it needs `BrowserTree`, defined only there) |
 | `app/browser/BrowserController.cpp` | "Slice Point Cloud" on a cloud's Browser menu |
 | `app/view/PointClouds.hpp`, `.cpp` | `sliced`, `highlighted` and `selected` flags of a drawn cloud, and their log words |
 | `app/view/PointCloudView.cpp` | Slab points drawn larger in the preview colour; selected clouds in the selection colour |
