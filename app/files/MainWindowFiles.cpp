@@ -1611,17 +1611,7 @@ void MainWindow::insertPoints() {
     return;
   }
   rememberDialogFolder(DialogGroup::Import, path);
-  // A scan's file is a point cloud, not a sketch's points: Insert > Point
-  // Cloud takes it.
-  static const QStringList scans{QStringLiteral("ply"), QStringLiteral("asc"), QStringLiteral("xyz"),
-                                 QStringLiteral("pts")};
-  if (scans.contains(QFileInfo(path).suffix().toLower())) {
-    if (!insertPointCloudFile(path)) {
-      sheetWarning(this, tr("Insert Points"),
-                   tr("%1 is a point cloud. Finish the sketch or command that is open, then use "
-                      "Insert › Point Cloud.")
-                       .arg(QFileInfo(path).fileName()));
-    }
+  if (insertScanPoints(path)) { // Fork hook (FORK.md): a scan's file is a point cloud.
     return;
   }
   QString error;

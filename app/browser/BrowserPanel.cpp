@@ -4747,28 +4747,6 @@ int BrowserPanel::contentHeight() const {
   return bar + (rows > 0 ? rows * rowHeight() : 0) + 2 * m_tree->frameWidth();
 }
 
-void BrowserPanel::selectPointClouds(const QStringList& names) {
-  if (names.isEmpty()) {
-    return;
-  }
-  const QSignalBlocker blocker(m_tree);
-  QTreeWidgetItem* first = nullptr;
-  for (QTreeWidgetItemIterator it(m_tree); *it != nullptr; ++it) {
-    const BrowserNode node = nodeOf(*it);
-    if (node.type == BrowserNode::Type::PointCloud && names.contains(node.uid)) {
-      (*it)->setSelected(true);
-      if (first == nullptr) {
-        first = *it;
-      }
-    }
-  }
-  if (first != nullptr) {
-    m_tree->scrollToItem(first);
-    m_tree->setCurrentItem(first, 0, QItemSelectionModel::NoUpdate);
-    m_tree->setFocus(Qt::OtherFocusReason);
-  }
-}
-
 void BrowserPanel::showSelection(const Selection& items, const QStringList& features, bool scroll,
                                  bool keepPicked) {
   // Each item's key and its last place in the selection (the rank below:

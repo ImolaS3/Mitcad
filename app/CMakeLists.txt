@@ -3225,6 +3225,9 @@ target_sources(mitcad PRIVATE files/StartCardLayout.cpp files/StartCardLayout.hp
 # Direction end; read by the unit test loft_kept_ends.
 target_sources(mitcad PRIVATE commands/LoftEnds.cpp commands/LoftEnds.hpp)
 
-# Slice Point Cloud (app/COMMANDS.md "Slice Point Cloud"): a point cloud
-# shown only within thin slabs about a plane, to trace a scan's section.
-target_sources(mitcad PRIVATE commands/PointCloudSlice.cpp commands/PointCloudSlice.hpp)
+# The scan tools of this fork (FORK.md): Slice Point Cloud (app/COMMANDS.md
+# "Slice Point Cloud"), a point cloud shown only within thin slabs about a
+# plane, and the MainWindow, BrowserPanel and view members they add.
+target_sources(mitcad PRIVATE commands/PointCloudSlice.cpp commands/PointCloudSlice.hpp
+                              MainWindowScanTools.cpp view/PointCloudWindow.cpp view/PointCloudWindow.hpp
+                              browser/BrowserPanelScan.cpp)

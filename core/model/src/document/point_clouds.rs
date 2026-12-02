@@ -1004,39 +1004,7 @@ impl<K: Kernel> Document<K> {
             .map_err(invalid)?;
         let slice = given.as_ref().or(cloud.slice.as_ref().filter(|_| sliced));
         if let Some(slice) = slice {
-            let kept = self.sliced_indices(cloud, slice);
-            let points =
-                CloudPoints::new(kept.iter().map(|&i| cloud.points.as_slice()[i]).collect());
-            let pick = |colors: bool| -> Value {
-                if colors && !cloud.colors.is_empty() {
-                    json!(
-                        CloudColors::new(
-                            kept.iter().map(|&i| cloud.colors.as_slice()[i]).collect()
-                        )
-                        .base64()
-                    )
-                } else if !colors && !cloud.normals.is_empty() {
-                    json!(
-                        CloudNormals::new(
-                            kept.iter().map(|&i| cloud.normals.as_slice()[i]).collect()
-                        )
-                        .base64()
-                    )
-                } else {
-                    Value::Null
-                }
-            };
-            return Ok(json!({
-                "name": cloud.name,
-                "count": points.len(),
-                "total": cloud.points.len(),
-                "sliced": true,
-                "linear": transform.linear,
-                "translation": transform.apply_point(cloud.origin),
-                "points": points.base64(),
-                "colors": pick(true),
-                "normals": pick(false),
-            }));
+            return Ok(self.sliced_points_json(cloud, slice));
         }
         Ok(json!({
             "name": cloud.name,
