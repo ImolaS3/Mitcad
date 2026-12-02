@@ -248,13 +248,24 @@ pub struct PointCloud {
     /// The file's colour of each point, when it has them.
     #[serde(default, skip_serializing_if = "CloudColors::is_empty")]
     pub colors: CloudColors,
+    /// The file's unit normal of each point, in the cloud's own
+    /// coordinates, when it has them (zero where a point's is unusable).
+    #[serde(default, skip_serializing_if = "CloudNormals::is_empty")]
+    pub normals: CloudNormals,
 }
+
+/// The unit normals of a cloud's points, stored as its points are (x, y, z
+/// single precision, base64 of little-endian floats in files); empty for a
+/// cloud without normals.
+pub type CloudNormals = CloudPoints;
 
 /// Points for a new cloud, mm, in its component's coordinates.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct CloudData {
     pub points: Vec<Vec3>,
     pub colors: Option<Vec<[u8; 3]>>,
+    /// A unit normal per point, in the same coordinates, when known.
+    pub normals: Option<Vec<Vec3>>,
     /// The points the file held (0: as many as given).
     pub file_points: usize,
 }
@@ -264,6 +275,7 @@ impl From<CloudRead> for CloudData {
         Self {
             points: read.points,
             colors: read.colors,
+            normals: read.normals,
             file_points: read.file_points,
         }
     }
@@ -283,6 +295,11 @@ impl PointCloud {
             && colors.len() != data.points.len()
         {
             return Err("the point cloud's colours do not match its points".to_owned());
+        }
+        if let Some(normals) = &data.normals
+            && normals.len() != data.points.len()
+        {
+            return Err("the point cloud's normals do not match its points".to_owned());
         }
         let mut low = [f64::INFINITY; 3];
         let mut high = [f64::NEG_INFINITY; 3];
@@ -317,6 +334,24 @@ impl PointCloud {
             },
             points: CloudPoints::new(points),
             colors: data.colors.map(CloudColors::new).unwrap_or_default(),
+            normals: data
+                .normals
+                .map(|normals| {
+                    CloudNormals::new(
+                        normals
+                            .iter()
+                            .map(|n| {
+                                let n = n.map(|c| c as f32);
+                                if n.iter().all(|c| c.is_finite()) {
+                                    n
+                                } else {
+                                    [0.0; 3]
+                                }
+                            })
+                            .collect(),
+                    )
+                })
+                .unwrap_or_default(),
         })
     }
 
@@ -331,6 +366,9 @@ impl PointCloud {
         }
         if !self.colors.is_empty() && self.colors.len() != self.points.len() {
             return bad("its colours do not match its points");
+        }
+        if !self.normals.is_empty() && self.normals.len() != self.points.len() {
+            return bad("its normals do not match its points");
         }
         if !self
             .origin
@@ -925,6 +963,7 @@ impl<K: Kernel> Document<K> {
                         "file_points": cloud.file_points,
                         "count": cloud.points.len(),
                         "colored": !cloud.colors.is_empty(),
+                        "normals": !cloud.normals.is_empty(),
                         "bounds": [min, max],
                     })
                 })
@@ -947,6 +986,7 @@ impl<K: Kernel> Document<K> {
             "translation": transform.apply_point(cloud.origin),
             "points": cloud.points.base64(),
             "colors": if cloud.colors.is_empty() { Value::Null } else { json!(cloud.colors.base64()) },
+            "normals": if cloud.normals.is_empty() { Value::Null } else { json!(cloud.normals.base64()) },
         }))
     }
 
@@ -1151,6 +1191,7 @@ mod tests {
             CloudData {
                 points: points.clone(),
                 colors: None,
+                normals: None,
                 file_points: 0,
             },
         )
