@@ -333,7 +333,7 @@ struct Frame {
 std::optional<Frame> frameOf(const CommandState& state, QString* why) {
   const QJsonObject picks = state.object(kPicks);
   gp_XYZ z(0.0, 0.0, 1.0);
-  std::optional<gp_XYZ> floor;
+  std::optional<gp_XYZ> ground;
   if (state.choice(kBase) == QStringLiteral("face")) {
     const QJsonObject base = picks.value(kBase).toObject();
     const std::optional<gp_XYZ> origin = xyzOf(base.value(QStringLiteral("origin")));
@@ -344,7 +344,7 @@ std::optional<Frame> frameOf(const CommandState& state, QString* why) {
     }
     // The outside of the face clicked faces down: the scan stands on XY.
     z = normal->Reversed();
-    floor = *origin;
+    ground = *origin;
   }
   if (state.checked(kFlipBase)) {
     z.Reverse();
@@ -406,8 +406,8 @@ std::optional<Frame> frameOf(const CommandState& state, QString* why) {
     }
   }
   double level = 0.0;
-  if (floor) {
-    level = floor->Dot(z); // the base on XY
+  if (ground) {
+    level = ground->Dot(z); // the base on XY
   } else if (state.choice(kOrigin) == QStringLiteral("point")) {
     level = to->Dot(z);
   } else {
