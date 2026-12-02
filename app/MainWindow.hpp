@@ -3401,6 +3401,16 @@ private:
   QJsonObject m_slicePreview;
   QHash<QString, PointCloudDrawn> m_pointCloudSlabs;
   QHash<QString, QByteArray> m_pointCloudSlabKeys;
+  // Move Point Cloud's preview (DocumentHost; commands/PointCloudMove.cpp):
+  // the cloud drawn moved by the panel's motion ({linear, translation} in
+  // the design) until the panel closes. moveDrawn moves its drawings.
+  void previewPointCloudMotion(const QString& cloud, const QJsonObject& motion) override;
+  void moveDrawn(std::vector<PointCloudDrawn>& drawn) const;
+  QString m_motionPreviewCloud;
+  QJsonObject m_motionPreview;
+  // The view's right-click menu while point clouds are selected and
+  // nothing else: Move Point Cloud and Slice Point Cloud for the first.
+  void addScanToolsMenu(QMenu& menu, QStringList& entries);
   // The cloud a shown Point Cloud Deviation colours and what it measured
   // of it (no cloud: none shown).
   DeviationSample m_deviationSample;

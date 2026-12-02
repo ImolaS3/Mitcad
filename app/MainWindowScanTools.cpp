@@ -12,11 +12,13 @@
 #include <utility>
 #include <vector>
 
+#include <QAction>
 #include <QDir>
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QJsonValue>
+#include <QMenu>
 #include <QStringList>
 #include <QtLogging>
 
@@ -170,6 +172,66 @@ int MainWindow::previewPointCloudSlice(const QString& cloud, const QJsonObject& 
     return -1;
   }
   return static_cast<int>(m_pointCloudSlabs.value(cloud).count());
+}
+
+void MainWindow::previewPointCloudMotion(const QString& cloud, const QJsonObject& motion) {
+  const QString next = motion.isEmpty() ? QString() : cloud;
+  if (next == m_motionPreviewCloud && motion == m_motionPreview) {
+    return;
+  }
+  m_motionPreviewCloud = next;
+  m_motionPreview = next.isEmpty() ? QJsonObject() : motion;
+  drawPointClouds();
+}
+
+void MainWindow::moveDrawn(std::vector<PointCloudDrawn>& drawn) const {
+  if (m_motionPreviewCloud.isEmpty()) {
+    return;
+  }
+  const QJsonArray rows = m_motionPreview.value(QStringLiteral("linear")).toArray();
+  const QJsonArray shift = m_motionPreview.value(QStringLiteral("translation")).toArray();
+  if (rows.size() != 3 || shift.size() != 3) {
+    return;
+  }
+  std::array<std::array<double, 3>, 3> m{};
+  for (int i = 0; i < 3; ++i) {
+    for (int j = 0; j < 3; ++j) {
+      m[i][j] = rows.at(i).toArray().at(j).toDouble();
+    }
+  }
+  for (PointCloudDrawn& cloud : drawn) {
+    if (cloud.name != m_motionPreviewCloud) {
+      continue;
+    }
+    // The motion after the cloud's own transform: m * linear, m * t + shift.
+    std::array<std::array<double, 3>, 3> linear{};
+    std::array<double, 3> translation{};
+    for (int i = 0; i < 3; ++i) {
+      translation[i] = shift.at(i).toDouble();
+      for (int j = 0; j < 3; ++j) {
+        translation[i] += m[i][j] * cloud.translation[j];
+        for (int k = 0; k < 3; ++k) {
+          linear[i][j] += m[i][k] * cloud.linear[k][j];
+        }
+      }
+    }
+    cloud.linear = linear;
+    cloud.translation = translation;
+  }
+}
+
+void MainWindow::addScanToolsMenu(QMenu& menu, QStringList& entries) {
+  if (!m_selection.isEmpty() || m_selectedPointClouds.isEmpty()) {
+    return;
+  }
+  // The tools start with the first selected cloud (startFeatureCommand).
+  for (const QString& id : {QStringLiteral("insert.move_point_cloud"), QStringLiteral("insert.slice_point_cloud")}) {
+    if (QAction* action = m_registry->action(id)) {
+      menu.addAction(action);
+      entries << action->text().remove(QLatin1Char('&'));
+    }
+  }
+  menu.addSeparator();
 }
 
 } // namespace mitcad

@@ -8350,6 +8350,7 @@ void MainWindow::showContextMenu(const QPoint& globalPosition, const SelectionIt
       });
       menu.addSeparator();
     }
+    addScanToolsMenu(menu, entries); // Fork hook (FORK.md): selected point clouds.
     fillModelContextMenu(menu, entries, item);
   }
   // The selection, or a command's active input, inverted (mitcad#2647).

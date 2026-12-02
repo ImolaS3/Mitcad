@@ -38123,3 +38123,26 @@ in a sketch (`commands.md` "Point cloud slices";
   thick` (`, construction plane added`), `Slice of point cloud Scan off`;
   `Point clouds drawn: Scan 1392952 points dimmed, Scan 5120 points in the
   slice`.
+
+## Move Point Cloud with handles
+
+The fork's Move Point Cloud (FORK.md; `commands/PointCloudMove.cpp`,
+registered by `MainWindow::registerPointCloudCommands` in place of MitCad's
+own, with its id, name and `load`): Free Move's handles on a scan.
+
+- **Inputs:** Point Cloud; X, Y and Z Distance; X, Y and Z Angle. Each
+  value has its handle, all meeting at the middle of the cloud's box where
+  it goes: an arrow along each design axis and a ring about each, in the
+  axis' colour, large (`Manipulator::large`), the arrows stepping by the
+  box's size.
+- **Motion:** turned about X, then Y, then Z, about the box's middle, then
+  moved by the distances. OK runs one `move_point_cloud` (the turns as one
+  `rotate` about an axis through the middle), one undo step.
+- **Preview:** while the panel is open the window draws the cloud where
+  the motion puts it (`DocumentHost::previewPointCloudMotion`,
+  `MainWindow::moveDrawn`); Cancel puts it back.
+- **Starts with** the cloud whose Browser row opened it, else the first
+  selected by a window, else the design's first.
+- **The view's right-click menu,** while point clouds are selected and
+  nothing else, offers Move Point Cloud and Slice Point Cloud at its top
+  (`MainWindow::addScanToolsMenu`).

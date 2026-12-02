@@ -3229,4 +3229,5 @@ target_sources(mitcad PRIVATE commands/LoftEnds.cpp commands/LoftEnds.hpp)
 # "Slice Point Cloud"), a point cloud shown only within thin slabs about a
 # plane, and the MainWindow and view members they add.
 target_sources(mitcad PRIVATE commands/PointCloudSlice.cpp commands/PointCloudSlice.hpp
-                              MainWindowScanTools.cpp view/PointCloudWindow.cpp view/PointCloudWindow.hpp)
+                              MainWindowScanTools.cpp view/PointCloudWindow.cpp view/PointCloudWindow.hpp
+                              commands/PointCloudMove.cpp commands/PointCloudMove.hpp)

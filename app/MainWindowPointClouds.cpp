@@ -24,6 +24,7 @@
 #include <QtMath>
 
 #include "commands/CommandSupport.hpp"
+#include "commands/PointCloudMove.hpp"
 #include "commands/PointCloudSlice.hpp"
 #include "commands/PointCloudTools.hpp"
 #include "framework/CommandRegistry.hpp"
@@ -193,12 +194,13 @@ void MainWindow::registerPointCloudCommands() {
   move.describe = [](const CommandState& state, const CommandContext&) {
     return QStringLiteral("Moved point cloud %1").arg(state.choice(QStringLiteral("cloud")));
   };
-  m_registry->add(move);
 
   // The point cloud tools (mitcad#2516): each starts with the cloud whose
   // Browser row opened it, taken once, else the first a window selected.
   // (startFeatureCommand passes that one as if its row had.)
   const ChosenCloud chosen = [this] { return std::exchange(m_pointCloudForTool, QString()); };
+  // Fork hook (FORK.md): Move Point Cloud with arrows and rings to drag.
+  m_registry->add(pointCloudMoveCommand(*this, move, chosen));
   m_registry->add(pointCloudAlignCommand(*this, chosen));
   m_registry->add(pointCloudFilterCommand(chosen));
   m_registry->add(pointCloudReconstructCommand(chosen));
@@ -285,6 +287,7 @@ void MainWindow::drawPointClouds() {
     cloud.selected = m_selectedPointClouds.contains(name); // Fork hook (FORK.md).
     drawn.push_back(std::move(cloud));
   }
+  moveDrawn(drawn); // Fork hook (FORK.md): Move Point Cloud's preview.
   m_viewer->setPointClouds(drawn);
 }
 
