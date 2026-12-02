@@ -97,16 +97,22 @@ void OcctViewer::setPointClouds(const std::vector<PointCloudDrawn>& clouds) {
   const QColor dimmed = viewColor(ColorRole::DeviationUnmeasured, m_backgroundDark);
   // A slice's points over its cloud (Slice Point Cloud).
   const QColor sliced = viewColor(ColorRole::PreviewTarget, m_backgroundDark);
+  const QColor selected = viewColor(ColorRole::Select, m_backgroundDark);
   for (const PointCloudDrawn& cloud : clouds) {
     if (cloud.count() == 0) {
       continue;
     }
     PointCloudDrawn shown = cloud;
-    if (shown.highlighted || shown.unmeasured) {
+    if (shown.highlighted || shown.unmeasured || shown.selected) {
       shown.colors.clear();
     }
     occ::handle<AIS_InteractiveObject> object = new CloudPoints(
-        std::move(shown), cloud.highlighted ? sliced : cloud.unmeasured ? dimmed : plain, cloud.highlighted ? 4.0 : 2.0);
+        std::move(shown),
+        cloud.highlighted ? sliced
+        : cloud.selected  ? selected
+        : cloud.unmeasured ? dimmed
+                           : plain,
+        cloud.highlighted ? 4.0 : 2.0);
     m_context->Display(object, 0, -1, false);
     m_pointClouds.push_back(object);
   }

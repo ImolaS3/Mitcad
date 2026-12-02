@@ -38,6 +38,7 @@
 #include <QPlainTextEdit>
 #include <QRegularExpression>
 #include <QResizeEvent>
+#include <QScopeGuard>
 #include <QScrollArea>
 #include <QScrollBar>
 #include <QSet>
@@ -3583,6 +3584,12 @@ void MainWindow::startFeatureCommand(const CommandDef& def, const QString& editU
   // Project's own selection filter context while it runs (mitcad#217).
   beginCommandScope(def);
   const Selection preselection = editUid.isEmpty() && analysis.isEmpty() ? m_selection : Selection();
+  // A point cloud a window selected: a point cloud tool starting now takes
+  // it (its ChosenCloud), as one its Browser row opened; no later command.
+  if (m_pointCloudForTool.isEmpty() && editUid.isEmpty() && !m_selectedPointClouds.isEmpty()) {
+    m_pointCloudForTool = m_selectedPointClouds.first();
+  }
+  const auto forgetCloud = qScopeGuard([this] { m_pointCloudForTool.clear(); });
   setSelection({});
   // A feature that changes the bodies it picks, on bodies of another
   // component selected before it (mitcad#1634): that component is
@@ -7336,6 +7343,10 @@ void MainWindow::onPicked(const Selection& items, Qt::KeyboardModifiers modifier
                    : (sketching && !window) ? modifiers.testFlag(Qt::ControlModifier)
                                             : bool(modifiers & (Qt::ControlModifier | Qt::ShiftModifier));
   Selection next = add ? m_selection : Selection();
+  // A click that does not add takes a window's point clouds away.
+  if (!window && !add) {
+    setSelectedPointClouds({});
+  }
   if (window) {
     // The main window's part of a window selection (mitcad#670): the
     // sketch's annotations in it, and the selection set and highlighted.
@@ -7351,9 +7362,12 @@ void MainWindow::onPicked(const Selection& items, Qt::KeyboardModifiers modifier
       }
     }
     timing.setDetail(QStringLiteral("%1 item(s)").arg(next.size()));
+    // Point clouds kept by Shift or Ctrl, before an empty selection takes
+    // them away.
+    const QStringList clouds = add ? m_selectedPointClouds : QStringList();
     setSelection(next);
     if (!sketching && m_mode == Mode::Idle) {
-      selectPointCloudsInWindow();
+      selectPointCloudsInWindow(clouds);
     }
     timing.finish();
     m_viewer->windowSelectionApplied();
@@ -7387,6 +7401,10 @@ void MainWindow::setSelection(const Selection& items) {
   m_timelineSelection = m_controller ? m_controller->pickingFeatures() : QStringList();
   const bool changed = items != m_selection;
   m_selection = items;
+  if (items.isEmpty()) {
+    // Nothing selected (Esc, a click on empty space): nor any point cloud.
+    setSelectedPointClouds({});
+  }
   if (changed) {
     // A selection of the view's own takes an annotation's highlight
     // away (the Annotations window highlights through

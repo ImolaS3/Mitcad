@@ -201,7 +201,8 @@ void MainWindow::registerPointCloudCommands() {
   m_registry->add(move);
 
   // The point cloud tools (mitcad#2516): each starts with the cloud whose
-  // Browser row opened it, taken once.
+  // Browser row opened it, taken once, else the first a window selected.
+  // (startFeatureCommand passes that one as if its row had.)
   const ChosenCloud chosen = [this] { return std::exchange(m_pointCloudForTool, QString()); };
   m_registry->add(pointCloudAlignCommand(*this, chosen));
   m_registry->add(pointCloudFilterCommand(chosen));
@@ -235,26 +236,41 @@ bool MainWindow::insertPointCloudFile(const QString& path) {
   return chooseInCommand(kInsertCloudId, QStringLiteral("file"), QDir::toNativeSeparators(path));
 }
 
-void MainWindow::selectPointCloudsInWindow() {
+void MainWindow::selectPointCloudsInWindow(const QStringList& kept) {
   std::vector<PointCloudDrawn> shown;
   for (const QString& name : shownPointClouds(m_snapshot.pointClouds)) {
     if (m_pointCloudPoints.contains(name)) {
       shown.push_back(m_pointCloudPoints.value(name));
     }
   }
-  if (shown.empty()) {
-    return;
+  const QStringList taken =
+      shown.empty() ? QStringList()
+                    : cloudsInWindow(
+                          shown,
+                          [this](const std::array<double, 3>& p) -> std::optional<QPointF> {
+                            return m_viewer->toWidgetF(gp_Pnt(p[0], p[1], p[2]));
+                          },
+                          m_viewer->lastWindow(), m_viewer->lastWindowCrossing());
+  QStringList next = kept;
+  for (const QString& name : taken) {
+    if (!next.contains(name)) {
+      next << name;
+    }
   }
-  const QStringList taken = cloudsInWindow(
-      shown,
-      [this](const std::array<double, 3>& p) -> std::optional<QPointF> {
-        return m_viewer->toWidgetF(gp_Pnt(p[0], p[1], p[2]));
-      },
-      m_viewer->lastWindow(), m_viewer->lastWindowCrossing());
+  setSelectedPointClouds(next);
   if (!taken.isEmpty()) {
-    qDebug().noquote() << QStringLiteral("Window selected point clouds: %1").arg(taken.join(QStringLiteral(", ")));
     m_controller->browser()->selectPointClouds(taken);
   }
+}
+
+void MainWindow::setSelectedPointClouds(const QStringList& names) {
+  if (names == m_selectedPointClouds) {
+    return;
+  }
+  m_selectedPointClouds = names;
+  qDebug().noquote() << QStringLiteral("Selected point clouds: %1")
+                            .arg(names.isEmpty() ? QStringLiteral("none") : names.join(QStringLiteral(", ")));
+  drawPointClouds();
 }
 
 void MainWindow::movePointCloud(const QString& name) {
@@ -373,7 +389,9 @@ void MainWindow::drawPointClouds() {
       }
       continue;
     }
-    drawn.push_back(m_pointCloudPoints.value(name));
+    PointCloudDrawn cloud = m_pointCloudPoints.value(name);
+    cloud.selected = m_selectedPointClouds.contains(name);
+    drawn.push_back(std::move(cloud));
   }
   m_viewer->setPointClouds(drawn);
 }

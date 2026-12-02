@@ -82,6 +82,16 @@ void drawnCloudTests() {
   CHECK(mitcad::cloudsInWindow({square}, above, QRectF(-1, -1, 5, 12), false).isEmpty());
   CHECK(mitcad::cloudsInWindow({square}, above, QRectF(-1, -1, 5, 12), true) == QStringList{QStringLiteral("Square")});
   CHECK(mitcad::cloudsInWindow({square}, above, QRectF(20, 20, 5, 5), true).isEmpty());
+  // A scan's stray point outside a window to the right is let off: 99 of
+  // 100 points in take it, 94 do not.
+  mitcad::PointCloudDrawn scan;
+  scan.name = QStringLiteral("Scan");
+  for (int i = 0; i < 100; ++i) {
+    scan.points.insert(scan.points.end(), {static_cast<float>(i % 10), static_cast<float>(i / 10), 0.0F});
+  }
+  scan.points[0] = 500.0F;
+  CHECK(mitcad::cloudsInWindow({scan}, above, QRectF(-1, -1, 12, 12), false) == QStringList{QStringLiteral("Scan")});
+  CHECK(mitcad::cloudsInWindow({scan}, above, QRectF(-1, 0.5, 12, 12), false).isEmpty());
   // The shown ones of the query, in order.
   const QJsonArray entries{QJsonObject{{QStringLiteral("name"), QStringLiteral("A")}},
                            QJsonObject{{QStringLiteral("name"), QStringLiteral("B")}, {QStringLiteral("visible"), false}},

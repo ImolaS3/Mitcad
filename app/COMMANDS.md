@@ -38104,11 +38104,17 @@ in a sketch (`commands.md` "Point cloud slices";
   4 pixels (`MainWindow::followSlab`, `drawPointClouds`); its whole points
   are not asked again when only the slice changes.
 - **Window selection:** a window dragged over the view in no command also
-  selects the Browser rows of the shown clouds it takes (to the right, all
-  their points in it; to the left, any; `cloudsInWindow`,
-  `BrowserPanel::selectPointClouds`), which takes the keyboard, so Delete
-  and the row's menu act on them. Logged `Window selected point clouds:
-  PointCloud1`.
+  selects the shown clouds it takes (to the right, at least 95 % of their
+  points in it, `kWindowShare`, since a scan keeps a few stray points; to
+  the left, any; `cloudsInWindow`). They are drawn in the selection's role
+  `Select` without their colours, their Browser rows are selected
+  (`BrowserPanel::selectPointClouds`, which takes the keyboard, so Delete
+  and the row's menu act on them), and a point cloud tool started next
+  (Slice Point Cloud, Align, Filter, Reconstruct Mesh) starts with the
+  first of them, as if its row had opened it. Shift or Ctrl keeps those
+  selected before; a click that does not add, Esc or a command started
+  takes them away. Logged `Selected point clouds: PointCloud1` (`none`)
+  and `Point clouds drawn: PointCloud1 1392952 points selected`.
 - **Insert Points** given a `.ply`, `.asc`, `.xyz` or `.pts` file hands it
   to Insert › Point Cloud's panel, the file filled in (logged `Insert
   Points: scan.ply handed to Point Cloud`); while a sketch or another

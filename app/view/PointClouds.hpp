@@ -43,6 +43,9 @@ struct PointCloudDrawn {
   // The points of a slice, drawn over the whole cloud (dimmed) in the
   // role PreviewTarget, larger, without the file's colours.
   bool highlighted = false;
+  // A cloud a window selected (MainWindow::selectPointCloudsInWindow):
+  // drawn in the selection's role, ColorRole::Select, without colours.
+  bool selected = false;
   std::size_t count() const { return points.size() / 3; }
 };
 
@@ -79,10 +82,11 @@ QString pointCloudsLog(const std::vector<PointCloudDrawn>& drawn);
 std::array<double, 3> pointInDesign(const PointCloudDrawn& cloud, std::size_t i);
 // The clouds a window selection in the view takes (point clouds are
 // otherwise never picked): dragged to the left (`crossing`), one with any
-// of its points in the window; dragged to the right, one with all of them
-// in it. `toWidget` gives a design point's place in the view's pixels
+// of its points in the window; dragged to the right, one with nearly all
+// of them in it (kWindowShare: a scan's few stray points are let off). `toWidget` gives a design point's place in the view's pixels
 // (none: behind the camera). A large cloud is tested on every n-th point,
 // at most `samples` of them.
+inline constexpr double kWindowShare = 0.95;
 QStringList cloudsInWindow(const std::vector<PointCloudDrawn>& clouds,
                            const std::function<std::optional<QPointF>(const std::array<double, 3>&)>& toWidget,
                            const QRectF& window, bool crossing, std::size_t samples = 20000);

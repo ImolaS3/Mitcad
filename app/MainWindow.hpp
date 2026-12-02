@@ -3376,7 +3376,11 @@ private:
   bool insertPointCloudFile(const QString& path);
   // A window selection in the view also selects the Browser rows of the
   // shown point clouds it takes (view/PointClouds.hpp cloudsInWindow).
-  void selectPointCloudsInWindow();
+  void selectPointCloudsInWindow(const QStringList& kept);
+  // The clouds a window selected, drawn in the selection's colour; the
+  // point cloud tools start with the first (mitcad: Slice Point Cloud).
+  void setSelectedPointClouds(const QStringList& names);
+  QStringList m_selectedPointClouds;
   // Slice Point Cloud's preview (DocumentHost): the cloud and the slice
   // tested; the slab points of each sliced or previewed cloud, by name, and
   // the slice JSON each was asked for.

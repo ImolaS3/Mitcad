@@ -100,6 +100,7 @@ QString pointCloudsLog(const std::vector<PointCloudDrawn>& drawn) {
                  .arg(cloud.name)
                  .arg(static_cast<qulonglong>(cloud.count()))
                  .arg(cloud.highlighted                   ? QStringLiteral(" in the slice")
+                      : cloud.selected                   ? QStringLiteral(" selected")
                       : cloud.unmeasured && cloud.sliced ? QStringLiteral(" dimmed")
                       : cloud.unmeasured                 ? QStringLiteral(" not measured")
                       : cloud.colors.empty()             ? QString()
@@ -132,20 +133,22 @@ QStringList cloudsInWindow(const std::vector<PointCloudDrawn>& clouds,
       continue;
     }
     const std::size_t step = std::max<std::size_t>(1, count / std::max<std::size_t>(1, samples));
-    // Dragged to the left: any point in; to the right: none outside.
-    bool taker = !crossing;
+    // Dragged to the left: any point in. To the right: nearly all of them,
+    // since a scan keeps a few stray points far from the rest that a
+    // window drawn around what is seen leaves out.
+    std::size_t sampled = 0;
+    std::size_t inside = 0;
     for (std::size_t i = 0; i < count; i += step) {
       const std::optional<QPointF> at = toWidget(pointInDesign(cloud, i));
-      const bool inside = at && box.contains(*at);
-      if (crossing && inside) {
-        taker = true;
-        break;
-      }
-      if (!crossing && !inside) {
-        taker = false;
-        break;
+      ++sampled;
+      if (at && box.contains(*at)) {
+        ++inside;
+        if (crossing) {
+          break;
+        }
       }
     }
+    const bool taker = crossing ? inside > 0 : static_cast<double>(inside) >= kWindowShare * static_cast<double>(sampled);
     if (taker) {
       taken << cloud.name;
     }
