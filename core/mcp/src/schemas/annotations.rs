@@ -45,6 +45,7 @@ pub(super) const COMMANDS: &[&str] = &[
     "align_point_cloud",
     "filter_point_cloud",
     "reconstruct_point_cloud",
+    "set_point_cloud_slice",
     // Trace Image (mitcad#2674, `image_references.rs`).
     "trace_image_reference",
 ];
@@ -598,6 +599,28 @@ fn point_cloud_tool(command: &str) -> Option<Value> {
             },
             "required": ["name"],
             "examples": [{"cmd": "reconstruct_point_cloud", "name": "PointCloud1", "detail": 64}]
+        }),
+        "set_point_cloud_slice" => json!({
+            "description": "Shows a point cloud only where it lies within thin slabs about a plane (one, parallel ones or ones turned about an axis), to trace a section; null or no slice shows the whole cloud again. The points are kept.",
+            "properties": {
+                "name": cloud(),
+                "slice": {
+                    "type": ["object", "null"],
+                    "description": "The slabs, in the design's coordinates",
+                    "properties": {
+                        "origin": vec3("A point of the first slab's middle plane, mm"),
+                        "normal": vec3("The plane's normal"),
+                        "thickness": number("mm, greater than zero: points within half of it either side are shown"),
+                        "count": {"type": "integer", "minimum": 1, "maximum": 1000, "default": 1, "description": "How many slabs"},
+                        "spacing": number("Parallel slabs: mm from one plane to the next along the normal"),
+                        "axis": vec3("Radial slabs: an axis through origin in the plane; the planes turn about it over a half turn")
+                    },
+                    "required": ["origin", "normal", "thickness"],
+                    "additionalProperties": false
+                }
+            },
+            "required": ["name"],
+            "examples": [{"cmd": "set_point_cloud_slice", "name": "PointCloud1", "slice": {"origin": [0, 0, 5], "normal": [0, 0, 1], "thickness": 0.2}}]
         }),
         _ => return None,
     };

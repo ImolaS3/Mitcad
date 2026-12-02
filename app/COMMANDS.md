@@ -38061,3 +38061,65 @@ with no change of its own:
 - **A design inserted with options** lists its items as its options give
   them: changing an option in the component's Options changes the rows,
   and an item whose quantity becomes 0 leaves the list.
+
+## Slice Point Cloud
+
+A point cloud's points within thin slabs about a plane shown in the
+preview colour over the whole cloud (dimmed), to trace a scan's section
+in a sketch (`commands.md` "Point cloud slices";
+`commands/PointCloudSlice.cpp`, registered by
+`MainWindow::registerPointCloudCommands`).
+
+- **Insert › Slice Point Cloud** `insert.slice_point_cloud` (the Insert
+  group of the Solid tab, after Point Cloud; icon `point-cloud`; also a
+  cloud's row menu in the Browser, after *Reconstruct Mesh*, starting with
+  that cloud; the command search finds it by "slice", "section"): *Point
+  Cloud* (`cloud`), *Sections* (`sections`: Off, Single (default),
+  Parallel, Radial), *Plane* (`plane`: XY Plane, XZ Plane, YZ Plane, Picked
+  Plane or Face), *Picked Plane* (`picked_plane`, a construction plane or a
+  planar face), *Distance* (`offset`; not with Radial), *Thickness*
+  (`thickness`, `0.5 mm`), *Count* (`count`, 5; Parallel and Radial),
+  *Spacing* (`spacing`, `1 mm`; Parallel), *Axis* (`axis`: X Axis, Y Axis,
+  Z Axis (default), Picked Axis; Radial), *Picked Axis* (`picked_axis`: a
+  construction axis, a straight edge or a round face) and *Add Construction
+  Plane* (`construction_plane`, off).
+- **Placing it by dragging:** Distance starts at the middle of the cloud
+  along the plane's normal (`init`, and again when the cloud, Sections, the
+  plane or the picked plane changes), from the `point_clouds` query's box.
+  Distance has an arrow (as Offset Plane's) from the box's middle moved onto
+  the plane, along its normal; Thickness an arrow at the slab, its handle at
+  half the thickness. Each slab's plane is drawn across the cloud's box
+  (`viewLines`, at most 40), and the window draws the slice's points while
+  the inputs change (`DocumentHost::previewPointCloudSlice`: the model's
+  `point_cloud_points` with the panel's `slice`). The panel's note says
+  how many points the slice holds ("No points in the slice: drag the arrow
+  into the scan." when none) and where the scan lies from the plane; OK
+  refuses a slab beside the cloud's box in words.
+- OK runs `set_point_cloud_slice` (Off takes the slice off) and, with Add
+  Construction Plane, adds a construction plane at the first slab's middle
+  (an offset of the origin plane, else a fixed plane there) to sketch the
+  outline on, one undo step.
+- **View:** a sliced cloud is drawn whole in the role
+  `DeviationUnmeasured` and its slice's points over it in `PreviewTarget`,
+  4 pixels (`MainWindow::followSlab`, `drawPointClouds`); its whole points
+  are not asked again when only the slice changes.
+- **Window selection:** a window dragged over the view in no command also
+  selects the shown clouds it takes (to the right, at least 95 % of their
+  points in it, `kWindowShare`, since a scan keeps a few stray points; to
+  the left, any; `cloudsInWindow`). They are drawn in the selection's role
+  `Select` without their colours, their Browser rows are selected
+  (`BrowserPanel::selectPointClouds`, which takes the keyboard, so Delete
+  and the row's menu act on them), and a point cloud tool started next
+  (Slice Point Cloud, Align, Filter, Reconstruct Mesh) starts with the
+  first of them, as if its row had opened it. Shift or Ctrl keeps those
+  selected before; a click that does not add, Esc or a command started
+  takes them away. Logged `Selected point clouds: PointCloud1` (`none`)
+  and `Point clouds drawn: PointCloud1 1392952 points selected`.
+- **Insert Points** given a `.ply`, `.asc`, `.xyz` or `.pts` file hands it
+  to Insert › Point Cloud's panel, the file filled in (logged `Insert
+  Points: scan.ply handed to Point Cloud`); while a sketch or another
+  command is open it says to use Insert › Point Cloud instead.
+- **Log lines:** `Sliced point cloud Scan: single, plane xy, 0.500 mm
+  thick` (`, construction plane added`), `Slice of point cloud Scan off`;
+  `Point clouds drawn: Scan 1392952 points dimmed, Scan 5120 points in the
+  slice`.

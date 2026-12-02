@@ -3853,6 +3853,11 @@ void BrowserController::browserMenu(const BrowserNode& node, const QPoint& at) {
         m_host.startPointCloudTool(QStringLiteral("insert.reconstruct_point_cloud"), node.uid);
       }
     });
+    menu.add(QStringLiteral("point-cloud"), tr("Slice Point Cloud"), [this, node] {
+      if (canChange()) {
+        m_host.startPointCloudTool(QStringLiteral("insert.slice_point_cloud"), node.uid);
+      }
+    });
     menu.separator();
     visibility();
     renameEntry();

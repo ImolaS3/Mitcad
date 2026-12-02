@@ -357,6 +357,11 @@ public:
   // "Browser scrolled to <path>".
   void setOwnerMarks(const Selection& owners, bool scroll = true);
   QVector<BrowserNode> selectedNodes() const;
+  // Selects the rows of these point clouds beside the selected rows (a
+  // window selection over them in the view; clouds are not picked there),
+  // scrolls to the first and takes the keyboard, so that Delete and the
+  // row's menu act on them. Emits nothing.
+  void selectPointClouds(const QStringList& names);
   QStringList selectedPresentationKeys() const;
   void setPresentationSelection(const QStringList& keys);
   // The rows of a feature: its sketch or datum, or the bodies it made; not

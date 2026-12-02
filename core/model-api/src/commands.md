@@ -33544,3 +33544,47 @@ overhang query without a direction), `tools/ui-make-card-lay-flat-test.sh`,
 `tools/ui-windows-make-card-lay-flat-test.ps1` and
 `tools/ui-macos-make-card-lay-flat-test.sh` (the shared script
 `tools/ui-scripts/make-card-lay-flat.mitcad-ui`).
+
+## Point cloud slices
+
+A point cloud can be shown only where it lies within thin slabs about a
+plane, so that a section of a scan can be traced in a sketch on that
+plane (the slice-and-trace way of modelling from raw points). A slice is
+a setting of the cloud, kept with it in the design file (`slice`, left
+out without one; a MitCad without slices refuses a file with one): the
+points stay as they are, every tool still works on all of them, and only
+`point_cloud_points` asked with `sliced` leaves the others out. The slabs
+are in the design's coordinates at the marker, so a cloud moved or
+aligned shows the points that are now within them.
+
+| Field | Value |
+|---|---|
+| `origin` | a point of the first slab's middle plane, [x, y, z] mm |
+| `normal` | that plane's normal (made unit) |
+| `thickness` | mm, greater than zero: points within half of it either side of a plane are shown |
+| `count` | slabs, 1 to 1000 (1) |
+| `spacing` | parallel slabs: mm from one plane to the next along the normal; needed with a `count` over 1 and no `axis` |
+| `axis` | radial slabs: the direction of an axis through `origin` (laid into the plane); the planes through it are turned by a half turn divided by `count`, one from the next. Not with `spacing` |
+
+| Command | Fields | Result |
+|---|---|---|
+| `set_point_cloud_slice` | `name`, `slice` (as above; null or left out: the whole cloud again) | `shown` (points within the slabs), `count` (the cloud's). Undo step `Slice PointCloud1`, `Unslice PointCloud1`; none when nothing changes |
+
+The `point_clouds` query lists each cloud's `slice` (null without one).
+`point_cloud_points` with `"sliced": true` gives a sliced cloud's points
+within its slabs only, with their colours and normals, and `sliced` true
+and `total` (the cloud's points) in the answer; without `sliced` (as
+before) every point. `point_cloud_points` given a `slice` (the fields
+above) tests that slice instead of the cloud's own and answers the same
+way, changing nothing: a panel's preview. A filtered cloud has no slice.
+
+Refusals: a thickness of zero or less, no normal, a `count` over 1
+without `spacing` or `axis`, both, and an axis along the normal.
+
+In the application: Slice Point Cloud (app/COMMANDS.md "Slice Point
+Cloud"), which also makes a construction plane at the first slab to
+sketch on. Code: `core/model/src/document/point_cloud_slices.rs`. Tests:
+there (slabs, parallel and radial ones, refusals) and
+`core/model-tests/analysis/src/point_cloud_slice_tests.rs` (a slab's
+points, undo, the file, a moved cloud, parallel and radial sections,
+refusals).
