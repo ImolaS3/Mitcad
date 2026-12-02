@@ -516,6 +516,8 @@ pub use document::{
 };
 // Point cloud slices: a cloud shown within thin slabs about a plane.
 pub use document::{CloudSlice, MAX_SLICE_COUNT};
+// Fork (FORK.md): shapes fitted to a cloud's points about a pick.
+pub use document::{PatchFitQuery, PatchShape};
 // Surface quality analyses: Zebra, Curvature Map, Isocurve Analysis and
 // Environment Map (mitcad#2517): what the kernel gives of the faces, the
 // values worked out of it and the analyses kept in the document.

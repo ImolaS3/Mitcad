@@ -38146,3 +38146,37 @@ own, with its id, name and `load`): Free Move's handles on a scan.
 - **The view's right-click menu,** while point clouds are selected and
   nothing else, offers Move Point Cloud and Slice Point Cloud at its top
   (`MainWindow::addScanToolsMenu`).
+
+## Align Point Cloud to Origin
+
+The fork's command to square a scan to the design's origin (FORK.md;
+`commands/PointCloudOrigin.cpp`, registered by
+`MainWindow::registerPointCloudCommands`), as Fusion's Align squares a
+body. Not MitCad's Align Point Cloud, which moves a cloud onto a body or
+another cloud. Reached from Insert, a cloud's Browser menu and the view's
+right-click menu for selected clouds.
+
+- **Inputs:** Point Cloud; Base (Flat Face, As Scanned) with Flip Base;
+  X Axis (Side Face, Round Face, Two Points, As Scanned) with Flip X;
+  Origin (Middle of Scan, Picked Point).
+- **Clicks:** on the scan's points (a plane through the cloud's middle
+  facing the view, the cloud's point under the pointer taken, as Align
+  Point Cloud's pairs), in order: the base, then what the X axis needs,
+  then the origin point; the panel and the view hint say which. A face
+  click fits the model's `point_cloud_patch_fit` (commands.md "Point
+  cloud patch fits") to the points within 25 pixels of it: a plane, or a
+  cylinder for Round Face. Backspace takes the last click back; changing
+  a choice drops its click.
+- **Frame:** the base's plane becomes XY, the outside of the face clicked
+  facing down (the scan stands on XY). X: the edge the side face makes
+  with the base, the round face's axis, or the line from the first point
+  to the second, laid onto the base. Origin: the middle of the cloud's box
+  or the picked point, the base staying on XY; with the base as scanned,
+  the box's bottom goes onto XY at the middle. Base and X as scanned with
+  the middle centres the scan on the origin.
+- **Preview and OK:** the clicked areas are drawn (a ring each, the
+  round face's axis, crosses at points); once every click is in, the
+  cloud is drawn where it goes (`DocumentHost::previewPointCloudMotion`)
+  with the marks. The panel's note gives each fit's points and flatness,
+  or the round face's diameter. OK runs one `move_point_cloud`: one undo
+  step, `Move PointCloud1`.

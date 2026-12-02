@@ -3230,4 +3230,5 @@ target_sources(mitcad PRIVATE commands/LoftEnds.cpp commands/LoftEnds.hpp)
 # plane, and the MainWindow and view members they add.
 target_sources(mitcad PRIVATE commands/PointCloudSlice.cpp commands/PointCloudSlice.hpp
                               MainWindowScanTools.cpp view/PointCloudWindow.cpp view/PointCloudWindow.hpp
-                              commands/PointCloudMove.cpp commands/PointCloudMove.hpp)
+                              commands/PointCloudMove.cpp commands/PointCloudMove.hpp
+                              commands/PointCloudOrigin.cpp commands/PointCloudOrigin.hpp)

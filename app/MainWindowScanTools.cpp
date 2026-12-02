@@ -225,7 +225,8 @@ void MainWindow::addScanToolsMenu(QMenu& menu, QStringList& entries) {
     return;
   }
   // The tools start with the first selected cloud (startFeatureCommand).
-  for (const QString& id : {QStringLiteral("insert.move_point_cloud"), QStringLiteral("insert.slice_point_cloud")}) {
+  for (const QString& id : {QStringLiteral("insert.move_point_cloud"), QStringLiteral("insert.align_point_cloud_origin"),
+                            QStringLiteral("insert.slice_point_cloud")}) {
     if (QAction* action = m_registry->action(id)) {
       menu.addAction(action);
       entries << action->text().remove(QLatin1Char('&'));

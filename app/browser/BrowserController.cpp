@@ -3853,6 +3853,12 @@ void BrowserController::browserMenu(const BrowserNode& node, const QPoint& at) {
         m_host.startPointCloudTool(QStringLiteral("insert.reconstruct_point_cloud"), node.uid);
       }
     });
+    // Fork hook (FORK.md): Align Point Cloud to Origin.
+    menu.add(QStringLiteral("point-cloud-align"), tr("Align Point Cloud to Origin"), [this, node] {
+      if (canChange()) {
+        m_host.startPointCloudTool(QStringLiteral("insert.align_point_cloud_origin"), node.uid);
+      }
+    });
     menu.add(QStringLiteral("point-cloud"), tr("Slice Point Cloud"), [this, node] {
       if (canChange()) {
         m_host.startPointCloudTool(QStringLiteral("insert.slice_point_cloud"), node.uid);

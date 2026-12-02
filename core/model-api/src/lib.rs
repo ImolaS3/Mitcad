@@ -1728,6 +1728,9 @@ named_enum! {
             #[serde(default)]
             component: Option<String>,
         },
+        // Fork (FORK.md): a plane or a cylinder fitted to a cloud's points
+        // about a pick (`point_cloud_fits.rs`).
+        "point_cloud_patch_fit" => PointCloudPatchFit(Box<mitcad_model::PatchFitQuery>),
     }
 }
 
@@ -2678,6 +2681,8 @@ impl<K: Kernel> DocumentApi<K> for Document<K> {
             Query::PurchasedItems { component } => {
                 purchased_items::items_json(self, component.as_deref())?
             }
+            // Fork (FORK.md): a shape fitted to a cloud's points.
+            Query::PointCloudPatchFit(query) => self.point_cloud_patch_fit_json(&query)?,
         };
         // A result with `warnings` lists them as `notices` too (mitcad#1040).
         notice::add_notices(&mut result);

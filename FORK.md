@@ -27,6 +27,8 @@ an existing reader. Hooks in C++ that call our code are marked
 | `app/view/PointCloudWindow.cpp`, `.hpp` | Which clouds a window selection takes |
 | `app/commands/PointCloudMove.cpp`, `.hpp` | Move Point Cloud with Free Move's arrows and rings, and its preview |
 | `app/tests/point_cloud_window.cpp`, `app/tests/unit/point_cloud_window.cmake` | Unit tests of the two above |
+| `core/model/src/document/point_cloud_fits.rs` | The `point_cloud_patch_fit` query: a plane or a cylinder fitted to a cloud's points about a pick, and its tests |
+| `app/commands/PointCloudOrigin.cpp`, `.hpp` | Align Point Cloud to Origin: a scan squared to the origin by clicks on a flat face, a side or round face or two points, and a picked origin |
 
 ### Hooks in MitCad's files
 
@@ -66,6 +68,23 @@ Slice Point Cloud (fork PR 2):
 | `app/view/PointCloudView.cpp` | Slab points drawn larger in the preview colour; selected clouds in the selection colour |
 | `app/resources/layout/default.json` | The command in the Insert menu |
 | `app/COMMANDS.md` | Section "Slice Point Cloud" |
+
+Align Point Cloud to Origin (fork PR 3):
+
+| File | Hook |
+| --- | --- |
+| `core/model/src/document.rs`, `core/model/src/lib.rs` | `mod` and `pub use` of `point_cloud_fits` |
+| `core/model-api/src/lib.rs` | The `point_cloud_patch_fit` query: one line in the query list, one in its dispatch (both at the end) |
+| `core/model-api/src/classes.rs` | `point_cloud_patch_fit` listed as a model query |
+| `core/mcp/src/query_purposes.rs` | The query's purpose |
+| `core/model-api/src/commands.md` | Section "Point cloud patch fits" at the end |
+| `app/MainWindowPointClouds.cpp` | Registers the command; include |
+| `app/browser/BrowserController.cpp` | "Align Point Cloud to Origin" on a cloud's Browser menu |
+| `app/resources/layout/default.json` | The command in the Insert menu |
+| `app/COMMANDS.md` | Section "Align Point Cloud to Origin" |
+
+Also our own `MainWindowScanTools.cpp` (right-click menu) and the
+`app/CMakeLists.txt` block list it.
 
 To see every line we changed in MitCad's files, compare with the release
 we are based on: `git diff v0.79.0 -- . ':!FORK.md'`.

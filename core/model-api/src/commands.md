@@ -33588,3 +33588,25 @@ there (slabs, parallel and radial ones, refusals) and
 `core/model-tests/analysis/src/point_cloud_slice_tests.rs` (a slab's
 points, undo, the file, a moved cloud, parallel and radial sections,
 refusals).
+
+## Point cloud patch fits
+
+A fork's query (FORK.md): a plane or a cylinder fitted to a cloud's
+points about a picked point, for Align Point Cloud to Origin (app/COMMANDS.md).
+Nothing is changed.
+
+| Query | Fields | Result |
+|---|---|---|
+| `point_cloud_patch_fit` | `name`, `center` ([x, y, z] in the design, mm), `radius` (mm, more than zero: the points within it are fitted, at most 20 000 of them evenly), `shape` (`plane` or `cylinder`), `toward` (optional: the way towards the viewer) | `shape`; a plane: `origin` (the middle of the points kept), `normal` (unit; facing `toward`, else the scan's normals), `rms_mm`, `points` (kept, those far from the plane left out); a cylinder: `axis_point` (the axis' point nearest `center`), `axis` (unit), `radius`, `rms_mm`, `points` |
+
+A plane is fitted again without the points more than 2.5 times the root
+mean square distance from it, a few times. A cylinder's axis is the
+direction its points' normals are all across (the file's normals, else
+estimated from 12 neighbours each), its radius that of the circle the
+points make seen along it.
+
+Refusals: no such cloud, fewer than 6 points within the radius, no
+finite point or radius, and an area that is not round for a cylinder
+("pick on a round face").
+
+Code and tests: `core/model/src/document/point_cloud_fits.rs`.

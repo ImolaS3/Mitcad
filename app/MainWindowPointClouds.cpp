@@ -25,6 +25,7 @@
 
 #include "commands/CommandSupport.hpp"
 #include "commands/PointCloudMove.hpp"
+#include "commands/PointCloudOrigin.hpp"
 #include "commands/PointCloudSlice.hpp"
 #include "commands/PointCloudTools.hpp"
 #include "framework/CommandRegistry.hpp"
@@ -201,6 +202,7 @@ void MainWindow::registerPointCloudCommands() {
   const ChosenCloud chosen = [this] { return std::exchange(m_pointCloudForTool, QString()); };
   // Fork hook (FORK.md): Move Point Cloud with arrows and rings to drag.
   m_registry->add(pointCloudMoveCommand(*this, move, chosen));
+  m_registry->add(pointCloudOriginCommand(*this, chosen)); // Fork hook (FORK.md): Align to Origin.
   m_registry->add(pointCloudAlignCommand(*this, chosen));
   m_registry->add(pointCloudFilterCommand(chosen));
   m_registry->add(pointCloudReconstructCommand(chosen));
