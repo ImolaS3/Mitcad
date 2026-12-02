@@ -5,17 +5,25 @@
 //! - PLY, ASCII and binary (little- and big-endian): the `vertex`
 //!   element's `x`, `y`, `z` of any numeric type and its colour when it has
 //!   one (`red`, `green`, `blue`, or `r`, `g`, `b`, or `diffuse_red` …;
-//!   bytes, 16-bit values or 0 to 1 floats). Other properties and elements
+//!   bytes, 16-bit values or 0 to 1 floats), and its normal when it has
+//!   one (`nx`, `ny`, `nz` or `normal_x` …, as scanner software such as
+//!   Creality Scan writes it). Other properties and elements
 //!   (faces, edges) are passed over; an element before the vertices that
 //!   has items but no properties is refused.
 //! - XYZ and PTS text: a point per line, `x y z`, then optionally `r g b`
 //!   (six numbers) or an intensity and `r g b` (seven or more, as PTS files
-//!   write it); spaces, tabs, commas or semicolons between the numbers;
+//!   write it). Six numbers are `x y z nx ny nz` instead when the last
+//!   three are a unit vector on every such line (an ASC export with
+//!   normals). Spaces, tabs, commas or semicolons between the numbers;
 //!   lines starting with `#` or `//` and a PTS file's count line are
 //!   skipped.
 //! - CSV: comma (or semicolon) separated, with an optional header naming
 //!   the columns (`x`, `y`, `z`, and `r`, `g`, `b` or `red`, `green`,
-//!   `blue`); without a header as XYZ text.
+//!   `blue`, and `nx`, `ny`, `nz` or `normal_x` …); without a header as XYZ
+//!   text.
+//!
+//! Normals are kept as unit vectors; a normal that is not a finite,
+//! nonzero vector is kept as zero (no direction).
 //!
 //! A file with more points than asked for is thinned evenly: every n-th
 //! point is kept, with a warning. The file is untrusted: every count is
@@ -36,6 +44,9 @@ pub struct CloudRead {
     pub points: Vec<[f64; 3]>,
     /// The colour of each point kept, when the file has colours.
     pub colors: Option<Vec<[u8; 3]>>,
+    /// The unit normal of each point kept, when the file has normals
+    /// (zero where a point's normal is unusable).
+    pub normals: Option<Vec<[f64; 3]>>,
     /// The points the file holds (more than kept when it was thinned).
     pub file_points: usize,
     /// Every n-th point was kept (1: all).
@@ -47,13 +58,13 @@ pub struct CloudRead {
 }
 
 /// Whether a path names a point cloud file the reader takes, by its
-/// extension (any case): `.ply`, `.xyz`, `.pts`, `.csv`, `.txt`.
+/// extension (any case): `.ply`, `.xyz`, `.asc`, `.pts`, `.csv`, `.txt`.
 pub fn is_point_cloud_path(path: &str) -> bool {
     std::path::Path::new(path)
         .extension()
         .and_then(|e| e.to_str())
         .is_some_and(|e| {
-            ["ply", "xyz", "pts", "csv", "txt"]
+            ["ply", "xyz", "asc", "pts", "csv", "txt"]
                 .iter()
                 .any(|x| e.eq_ignore_ascii_case(x))
         })
@@ -146,6 +157,24 @@ fn channel(value: f64, fraction: bool) -> u8 {
     v.round().clamp(0.0, 255.0) as u8
 }
 
+/// A normal as a unit vector; zero when it is not a finite, nonzero
+/// vector.
+fn unit(n: [f64; 3]) -> [f64; 3] {
+    let length = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt();
+    if length.is_finite() && length > 1e-12 {
+        n.map(|c| c / length)
+    } else {
+        [0.0; 3]
+    }
+}
+
+/// Whether three numbers are a unit vector, as a normal written to a file
+/// is (to its few decimals).
+fn is_unit(n: [f64; 3]) -> bool {
+    let length = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt();
+    (length - 1.0).abs() <= 0.01
+}
+
 /// Collects the points kept and counts the rest.
 struct Keeper {
     out: CloudRead,
@@ -154,12 +183,13 @@ struct Keeper {
 }
 
 impl Keeper {
-    fn new(count: usize, max: usize, colored: bool) -> Self {
+    fn new(count: usize, max: usize, colored: bool, normals: bool) -> Self {
         let step = thinning_step(count, max);
         Self {
             out: CloudRead {
                 points: Vec::with_capacity(count.div_ceil(step).min(max)),
                 colors: colored.then(Vec::new),
+                normals: normals.then(Vec::new),
                 file_points: count,
                 step,
                 unreadable: 0,
@@ -169,7 +199,7 @@ impl Keeper {
         }
     }
 
-    fn push(&mut self, point: [f64; 3], color: Option<[u8; 3]>) {
+    fn push(&mut self, point: [f64; 3], color: Option<[u8; 3]>, normal: Option<[f64; 3]>) {
         if !point.iter().all(|c| c.is_finite()) {
             self.out.unreadable += 1;
             return;
@@ -182,6 +212,9 @@ impl Keeper {
         self.out.points.push(point);
         if let Some(colors) = &mut self.out.colors {
             colors.push(color.unwrap_or([255; 3]));
+        }
+        if let Some(normals) = &mut self.out.normals {
+            normals.push(normal.map_or([0.0; 3], unit));
         }
     }
 
@@ -369,11 +402,12 @@ mod ply {
             .position(|w| w == needle)
     }
 
-    /// Which of the vertex's properties are the coordinates and colours,
-    /// by their index among its properties.
+    /// Which of the vertex's properties are the coordinates, colours and
+    /// normals, by their index among its properties.
     struct Columns {
         xyz: [usize; 3],
         rgb: Option<[usize; 3]>,
+        normal: Option<[usize; 3]>,
     }
 
     fn columns(vertex: &Element) -> Result<Columns, String> {
@@ -394,9 +428,18 @@ mod ply {
             (Some(r), Some(g), Some(b)) => Some([r, g, b]),
             _ => None,
         };
+        let normal = match (
+            index(&["nx", "normal_x"]),
+            index(&["ny", "normal_y"]),
+            index(&["nz", "normal_z"]),
+        ) {
+            (Some(x), Some(y), Some(z)) => Some([x, y, z]),
+            _ => None,
+        };
         Ok(Columns {
             xyz: [x, y, z],
             rgb,
+            normal,
         })
     }
 
@@ -453,7 +496,12 @@ mod ply {
                 Property::List(_, k) => *k,
             })
             .collect();
-        let mut keeper = Keeper::new(vertex.count, max, columns.rgb.is_some());
+        let mut keeper = Keeper::new(
+            vertex.count,
+            max,
+            columns.rgb.is_some(),
+            columns.normal.is_some(),
+        );
         match header.format {
             Format::Ascii => ascii(
                 data,
@@ -545,7 +593,8 @@ mod ply {
             let color = columns
                 .rgb
                 .map(|rgb| rgb.map(|i| color_of(row[i], kinds[i])));
-            keeper.push(point, color);
+            let normal = columns.normal.map(|n| n.map(|i| row[i]));
+            keeper.push(point, color, normal);
         }
         Ok(())
     }
@@ -640,7 +689,8 @@ mod ply {
             let color = columns
                 .rgb
                 .map(|rgb| rgb.map(|i| color_of(value(row, offsets, i), kinds[i])));
-            keeper.push(point, color);
+            let normal = columns.normal.map(|n| n.map(|i| value(row, offsets, i)));
+            keeper.push(point, color, normal);
             at += size;
         }
         Ok(())
@@ -650,12 +700,13 @@ mod ply {
 mod text {
     //! XYZ, PTS and CSV text.
 
-    use super::{CloudRead, Keeper, channel};
+    use super::{CloudRead, Keeper, channel, is_unit};
 
     /// The columns a CSV header names.
     struct Named {
         xyz: [usize; 3],
         rgb: Option<[usize; 3]>,
+        normal: Option<[usize; 3]>,
     }
 
     fn split(line: &str) -> impl Iterator<Item = &str> {
@@ -679,28 +730,59 @@ mod text {
             (Some(r), Some(g), Some(b)) => Some([r, g, b]),
             _ => None,
         };
-        Some(Named { xyz, rgb })
+        let normal = match (
+            at(&["nx", "normal_x"]),
+            at(&["ny", "normal_y"]),
+            at(&["nz", "normal_z"]),
+        ) {
+            (Some(x), Some(y), Some(z)) => Some([x, y, z]),
+            _ => None,
+        };
+        Some(Named { xyz, rgb, normal })
     }
 
-    /// A line's point and colour by position: `x y z`, `x y z r g b`, or
-    /// `x y z i r g b` (PTS); None for a line that is no point (fewer than
-    /// three numbers).
-    type Read = Option<([f64; 3], Option<[f64; 3]>)>;
+    /// A line's point, colour and normal; None for a line that is no point
+    /// (fewer than three numbers).
+    type Read = Option<([f64; 3], Option<[f64; 3]>, Option<[f64; 3]>)>;
 
-    fn by_position(line: &str) -> Read {
-        let values: Vec<f64> = split(line)
+    fn numbers(line: &str) -> Vec<f64> {
+        split(line)
             .map(|w| w.parse::<f64>().unwrap_or(f64::NAN))
-            .collect();
+            .collect()
+    }
+
+    /// By position: `x y z`, `x y z r g b` (or `x y z nx ny nz` when
+    /// `six_normals`), or `x y z i r g b` (PTS).
+    fn by_position(line: &str, six_normals: bool) -> Read {
+        let values = numbers(line);
         if values.len() < 3 {
             return None;
         }
         let point = [values[0], values[1], values[2]];
-        let color = match values.len() {
-            6 => Some([values[3], values[4], values[5]]),
-            n if n >= 7 => Some([values[4], values[5], values[6]]),
-            _ => None,
+        let (color, normal) = match values.len() {
+            6 if six_normals => (None, Some([values[3], values[4], values[5]])),
+            6 => (Some([values[3], values[4], values[5]]), None),
+            n if n >= 7 => (Some([values[4], values[5], values[6]]), None),
+            _ => (None, None),
         };
-        Some((point, color))
+        Some((point, color, normal))
+    }
+
+    /// Whether the six-number lines are `x y z nx ny nz`: there is one and
+    /// the last three numbers of every one are a unit vector (colours are
+    /// not, but for a rare pure red, green or blue).
+    fn six_are_normals(rows: &[&str]) -> bool {
+        let mut any = false;
+        for line in rows {
+            let values = numbers(line);
+            if values.len() == 6 {
+                if !is_unit([values[3], values[4], values[5]]) {
+                    return false;
+                }
+                any = true;
+            }
+        }
+        any
     }
 
     fn by_name(line: &str, named: &Named) -> Read {
@@ -718,7 +800,10 @@ mod text {
         let color = named
             .rgb
             .and_then(|[r, g, b]| Some([get(r)?, get(g)?, get(b)?]));
-        Some((point, color))
+        let normal = named
+            .normal
+            .and_then(|[x, y, z]| Some([get(x)?, get(y)?, get(z)?]));
+        Some((point, color, normal))
     }
 
     /// Whether a line starts like a number (a point's line, or a PTS count).
@@ -746,17 +831,20 @@ mod text {
             _ => None,
         };
         let rows: Vec<&str> = lines.collect();
+        let six_normals = named.is_none() && six_are_normals(&rows);
         let parse = |line: &str| match &named {
             Some(named) => by_name(line, named),
-            None => by_position(line),
+            None => by_position(line, six_normals),
         };
         // The points, counted first to thin evenly; the colours are bytes
         // unless every channel of the first coloured point is at most 1.
         let mut count = 0usize;
         let mut fraction = None;
+        let mut with_normals = false;
         for line in &rows {
-            if let Some((_, color)) = parse(line) {
+            if let Some((_, color, normal)) = parse(line) {
                 count += 1;
+                with_normals |= normal.is_some();
                 if fraction.is_none()
                     && let Some(c) = color
                 {
@@ -766,12 +854,12 @@ mod text {
         }
         let colored = fraction.is_some();
         let fraction = fraction.unwrap_or(false);
-        let mut keeper = Keeper::new(count, max, colored);
+        let mut keeper = Keeper::new(count, max, colored, with_normals);
         for line in &rows {
             match parse(line) {
-                Some((point, color)) => {
+                Some((point, color, normal)) => {
                     let color = color.map(|c| c.map(|v| channel(v, fraction)));
-                    keeper.push(point, color);
+                    keeper.push(point, color, normal);
                 }
                 // A PTS file's count, or a line that is no point.
                 None if split(line).count() <= 1 => {}
@@ -1001,5 +1089,156 @@ mod tests {
         assert!(is_point_cloud_path("part.xyz"));
         assert!(is_point_cloud_path("part.csv"));
         assert!(!is_point_cloud_path("part.stl"));
+    }
+}
+
+/// Normals kept from scanner files (Creality Scan's PLY mesh and its
+/// `model.ply` cloud, ASC text with normals).
+#[cfg(test)]
+mod normal_tests {
+    use super::*;
+
+    fn close(a: [f64; 3], b: [f64; 3]) -> bool {
+        (0..3).all(|k| (a[k] - b[k]).abs() < 1e-6)
+    }
+
+    /// A binary little-endian PLY as Creality Scan writes a mesh: float
+    /// x, y, z, nx, ny, nz per vertex, then the faces.
+    fn creality_mesh(points: &[([f32; 3], [f32; 3])]) -> Vec<u8> {
+        let mut bytes = format!(
+            "ply\nformat binary_little_endian 1.0\ncomment made by a test\nelement vertex {}\nproperty float x\nproperty float y\nproperty float z\nproperty float nx\nproperty float ny\nproperty float nz\nelement face 1\nproperty list uchar int vertex_indices\nend_header\n",
+            points.len()
+        )
+        .into_bytes();
+        for (p, n) in points {
+            for c in p.iter().chain(n) {
+                bytes.extend_from_slice(&c.to_le_bytes());
+            }
+        }
+        bytes.push(3);
+        for i in 0..3i32 {
+            bytes.extend_from_slice(&i.to_le_bytes());
+        }
+        bytes
+    }
+
+    #[test]
+    fn a_creality_mesh_ply_keeps_its_normals() {
+        let points = [
+            ([1.0, 2.0, 3.0], [0.0, 0.0, 1.0]),
+            ([4.0, 5.0, 6.0], [0.6, 0.8, 0.0]),
+            ([7.0, 8.0, 9.0], [0.0, 0.0, 0.0]),
+        ];
+        let read = read_point_cloud(&creality_mesh(&points), "Mesh_scan.ply", 1.0, 100).unwrap();
+        assert_eq!(read.points[1], [4.0, 5.0, 6.0]);
+        assert_eq!(read.colors, None);
+        let normals = read.normals.unwrap();
+        assert_eq!(normals.len(), 3);
+        assert!(close(normals[0], [0.0, 0.0, 1.0]));
+        assert!(close(normals[1], [0.6, 0.8, 0.0]));
+        // A zero normal stays zero: no direction.
+        assert_eq!(normals[2], [0.0; 3]);
+        // A unit for the lengths leaves the normals as they are.
+        let read = read_point_cloud(&creality_mesh(&points), "a.ply", 10.0, 100).unwrap();
+        assert_eq!(read.points[0], [10.0, 20.0, 30.0]);
+        assert!(close(read.normals.unwrap()[0], [0.0, 0.0, 1.0]));
+    }
+
+    #[test]
+    fn a_creality_model_ply_with_intensity_keeps_its_normals() {
+        // result/model.ply: x, y, z, an intensity, then the normal; no
+        // faces. ASCII here, with a normal not quite of unit length.
+        let text = "ply\nformat ascii 1.0\nelement vertex 2\nproperty float x\nproperty float y\nproperty float z\nproperty float intensity\nproperty float nx\nproperty float ny\nproperty float nz\nend_header\n1 2 3 0.5 0 2 0\n4 5 6 0.7 -1 0 0\n";
+        let read = read_point_cloud(text.as_bytes(), "model.ply", 1.0, 100).unwrap();
+        assert_eq!(read.points, vec![[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]]);
+        assert_eq!(read.colors, None);
+        assert_eq!(read.normals, Some(vec![[0.0, 1.0, 0.0], [-1.0, 0.0, 0.0]]));
+        // Without normals there are none.
+        let text = "ply\nformat ascii 1.0\nelement vertex 1\nproperty float x\nproperty float y\nproperty float z\nend_header\n1 2 3\n";
+        let read = read_point_cloud(text.as_bytes(), "a.ply", 1.0, 100).unwrap();
+        assert_eq!(read.normals, None);
+    }
+
+    #[test]
+    fn asc_with_six_columns_reads_normals_not_colours() {
+        let asc = "//X Y Z Nx Ny Nz\n1 2 3 0 0 1\n4 5 6 0.707107 -0.707107 0\n";
+        let read = read_point_cloud(asc.as_bytes(), "scan.asc", 1.0, 100).unwrap();
+        assert_eq!(read.points, vec![[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]]);
+        assert_eq!(read.colors, None);
+        let normals = read.normals.unwrap();
+        assert!(close(normals[0], [0.0, 0.0, 1.0]));
+        let h = std::f64::consts::FRAC_1_SQRT_2;
+        assert!(close(normals[1], [h, -h, 0.0]));
+        // Six numbers that are colours stay colours.
+        let xyz = "1 2 3 255 0 0\n4 5 6 0 0 1\n";
+        let read = read_point_cloud(xyz.as_bytes(), "scan.asc", 1.0, 100).unwrap();
+        assert_eq!(read.colors, Some(vec![[255, 0, 0], [0, 0, 1]]));
+        assert_eq!(read.normals, None);
+        // Three numbers: no normals.
+        let read = read_point_cloud(b"1 2 3\n", "scan.asc", 1.0, 100).unwrap();
+        assert_eq!(read.normals, None);
+    }
+
+    #[test]
+    fn csv_names_its_normals() {
+        let csv = "x,y,z,nx,ny,nz\n1,2,3,0,1,0\n";
+        let read = read_point_cloud(csv.as_bytes(), "scan.csv", 1.0, 100).unwrap();
+        assert_eq!(read.normals, Some(vec![[0.0, 1.0, 0.0]]));
+        assert_eq!(read.colors, None);
+    }
+
+    #[test]
+    fn normals_are_thinned_with_their_points() {
+        let points: Vec<([f32; 3], [f32; 3])> = (0..10)
+            .map(|i| {
+                (
+                    [i as f32, 0.0, 0.0],
+                    [0.0, 0.0, if i % 2 == 0 { 1.0 } else { -1.0 }],
+                )
+            })
+            .collect();
+        let read = read_point_cloud(&creality_mesh(&points), "a.ply", 1.0, 4).unwrap();
+        assert_eq!(read.step, 3);
+        let xs: Vec<f64> = read.points.iter().map(|p| p[0]).collect();
+        assert_eq!(xs, vec![0.0, 3.0, 6.0, 9.0]);
+        let zs: Vec<f64> = read.normals.unwrap().iter().map(|n| n[2]).collect();
+        assert_eq!(zs, vec![1.0, -1.0, 1.0, -1.0]);
+    }
+
+    #[test]
+    fn asc_is_a_point_cloud_path() {
+        assert!(is_point_cloud_path("scan.asc"));
+        assert!(is_point_cloud_path("C:/scans/Scan.ASC"));
+    }
+
+    /// The real Creality Scan export, when `MITCAD_CREALITY_PLY` names one
+    /// (the file is not in the repository): every vertex kept, with unit
+    /// normals.
+    #[test]
+    fn a_real_creality_export_when_given() {
+        let Ok(path) = std::env::var("MITCAD_CREALITY_PLY") else {
+            return;
+        };
+        let bytes = std::fs::read(&path).unwrap();
+        let read = read_point_cloud(&bytes, &path, 1.0, DEFAULT_MAX_POINTS).unwrap();
+        let normals = read.normals.expect("the file's normals");
+        assert_eq!(normals.len(), read.points.len());
+        assert_eq!(read.step, 1, "{:?}", read.warnings);
+        let unit = normals
+            .iter()
+            .filter(|n| ((n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt() - 1.0).abs() < 1e-6)
+            .count();
+        assert!(
+            unit * 100 >= normals.len() * 99,
+            "{unit} of {}",
+            normals.len()
+        );
+        eprintln!(
+            "{}: {} points, {} unit normals, warnings {:?}",
+            path,
+            read.points.len(),
+            unit,
+            read.warnings
+        );
     }
 }

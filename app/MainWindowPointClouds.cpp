@@ -84,9 +84,9 @@ void MainWindow::registerPointCloudCommands() {
   insert.id = kInsertCloudId;
   insert.name = tr("Point Cloud");
   insert.icon = QStringLiteral("point-cloud");
-  insert.tooltip = tr("Brings a scan's points in as a reference: PLY, XYZ, PTS or CSV");
-  insert.keywords = {QStringLiteral("scan"), QStringLiteral("ply"), QStringLiteral("xyz"), QStringLiteral("pts"),
-                     QStringLiteral("csv"), QStringLiteral("lidar"), QStringLiteral("points"),
+  insert.tooltip = tr("Brings a scan's points in as a reference: PLY, XYZ, ASC, PTS or CSV");
+  insert.keywords = {QStringLiteral("scan"), QStringLiteral("ply"), QStringLiteral("xyz"), QStringLiteral("asc"),
+                     QStringLiteral("pts"), QStringLiteral("csv"), QStringLiteral("lidar"), QStringLiteral("points"),
                      QStringLiteral("insert point cloud")};
   insert.modelCommand = true;
   insert.inputs = {
@@ -97,7 +97,7 @@ void MainWindow::registerPointCloudCommands() {
           [this](int, const CommandState&, const CommandContext&) {
             const QString path = dialogOpenFileName(
                 this, tr("Insert Point Cloud"), dialogFolder(DialogGroup::Import),
-                tr("Point clouds (*.ply *.xyz *.pts *.csv *.txt);;All files (*)"));
+                tr("Point clouds (*.ply *.xyz *.asc *.pts *.csv *.txt);;All files (*)"));
             if (!path.isEmpty()) {
               rememberDialogFolder(DialogGroup::Import, path);
               qDebug().noquote() << QStringLiteral("Point Cloud file chosen: %1").arg(QFileInfo(path).fileName());

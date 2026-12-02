@@ -112,6 +112,7 @@ pub(crate) fn read_cloud(value: &Value, index: usize) -> Result<FileCloud, Strin
         data: CloudData {
             points,
             colors,
+            normals: None,
             file_points,
         },
         placement,

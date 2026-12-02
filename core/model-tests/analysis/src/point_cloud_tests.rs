@@ -649,3 +649,58 @@ fn a_cloud_follows_its_component_to_another_parent() {
     command(&mut doc, json!({"cmd": "undo"}));
     assert_eq!(clouds(&doc)[0]["occurrence"], json!(arm));
 }
+
+/// Normals from the file (Creality Scan's ASC/PLY exports): kept with the
+/// cloud, listed, given for drawing, saved and read back, and carried into
+/// a filtered cloud point by point.
+#[test]
+fn a_cloud_keeps_its_files_normals() {
+    let mut doc = Document::new(MockKernel::default());
+    let asc = "//X Y Z Nx Ny Nz\n0 0 0 0 0 1\n10 0 0 1 0 0\n0 10 0 0 -1 0\n";
+    command(
+        &mut doc,
+        json!({"cmd": "insert_point_cloud", "data": base64(asc.as_bytes()),
+               "file_name": "scan.asc", "name": "Scan"}),
+    );
+    let listed = clouds(&doc);
+    assert_eq!(listed[0]["normals"], true);
+    assert_eq!(listed[0]["colored"], false);
+    let drawn = query(&doc, json!({"query": "point_cloud_points", "name": "Scan"}));
+    let bytes = mitcad_model::internal::base64::decode(drawn["normals"].as_str().unwrap()).unwrap();
+    let normals: Vec<f32> = bytes
+        .chunks(4)
+        .map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]]))
+        .collect();
+    assert_eq!(normals, vec![0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 0.0, -1.0, 0.0]);
+    // Saved and read back.
+    let saved = doc.to_json();
+    assert!(saved.contains("\"normals\""));
+    let back = Document::from_json(&saved, MockKernel::default()).unwrap();
+    assert_eq!(back.to_json(), saved);
+    assert_eq!(clouds(&back)[0]["normals"], true);
+    // A filtered cloud keeps the normals of the points it keeps.
+    let filtered = command(
+        &mut doc,
+        json!({"cmd": "filter_point_cloud", "name": "Scan",
+               "crop_box": {"min": [-1, -1, -1], "max": [1, 11, 1]}}),
+    );
+    let name = filtered["name"].as_str().unwrap().to_owned();
+    let drawn = query(&doc, json!({"query": "point_cloud_points", "name": name}));
+    assert_eq!(drawn["count"], 2, "{drawn}");
+    let bytes = mitcad_model::internal::base64::decode(drawn["normals"].as_str().unwrap()).unwrap();
+    let zs: Vec<f32> = bytes
+        .chunks(4)
+        .map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]]))
+        .collect();
+    assert_eq!(zs, vec![0.0, 0.0, 1.0, 0.0, -1.0, 0.0]);
+    // A file without normals has none.
+    command(
+        &mut doc,
+        json!({"cmd": "insert_point_cloud", "data": base64(b"1 2 3\n"), "file_name": "a.xyz", "name": "Plain"}),
+    );
+    let plain = query(
+        &doc,
+        json!({"query": "point_cloud_points", "name": "Plain"}),
+    );
+    assert!(plain["normals"].is_null());
+}
