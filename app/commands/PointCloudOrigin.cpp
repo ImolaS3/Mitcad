@@ -53,13 +53,10 @@
 #include "CommandSupport.hpp"
 
 // The labels of this file's fixed choices for the catalogues.
-[[maybe_unused]] static const char *const kPointCloudOriginChoiceNames[] = {
-    QT_TRANSLATE_NOOP("Choice", "Flat Face"),
-    QT_TRANSLATE_NOOP("Choice", "As Scanned"),
-    QT_TRANSLATE_NOOP("Choice", "Side Face"),
-    QT_TRANSLATE_NOOP("Choice", "Round Face"),
-    QT_TRANSLATE_NOOP("Choice", "Two Points"),
-    QT_TRANSLATE_NOOP("Choice", "Middle of Scan"),
+[[maybe_unused]] static const char* const kPointCloudOriginChoiceNames[] = {
+    QT_TRANSLATE_NOOP("Choice", "Flat Face"),    QT_TRANSLATE_NOOP("Choice", "As Scanned"),
+    QT_TRANSLATE_NOOP("Choice", "Side Face"),    QT_TRANSLATE_NOOP("Choice", "Round Face"),
+    QT_TRANSLATE_NOOP("Choice", "Two Points"),   QT_TRANSLATE_NOOP("Choice", "Middle of Scan"),
     QT_TRANSLATE_NOOP("Choice", "Picked Point"),
 };
 
@@ -84,24 +81,21 @@ const QString kXPoints = QStringLiteral("x_points");
 // smaller area.
 constexpr double kPickPixels = 25.0;
 
-QJsonArray pointJson(const gp_XYZ &p) {
-  return QJsonArray{p.X(), p.Y(), p.Z()};
-}
+QJsonArray pointJson(const gp_XYZ& p) { return QJsonArray{p.X(), p.Y(), p.Z()}; }
 
-std::optional<gp_XYZ> xyzOf(const QJsonValue &value) {
+std::optional<gp_XYZ> xyzOf(const QJsonValue& value) {
   const QJsonArray a = value.toArray();
   if (a.size() != 3) {
     return std::nullopt;
   }
-  const gp_XYZ p(a.at(0).toDouble(NAN), a.at(1).toDouble(NAN),
-                 a.at(2).toDouble(NAN));
+  const gp_XYZ p(a.at(0).toDouble(NAN), a.at(1).toDouble(NAN), a.at(2).toDouble(NAN));
   if (!std::isfinite(p.X()) || !std::isfinite(p.Y()) || !std::isfinite(p.Z())) {
     return std::nullopt;
   }
   return p;
 }
 
-std::optional<gp_XYZ> unitOf(const QJsonValue &value) {
+std::optional<gp_XYZ> unitOf(const QJsonValue& value) {
   const std::optional<gp_XYZ> v = xyzOf(value);
   if (!v || v->Modulus() < 1e-12) {
     return std::nullopt;
@@ -110,59 +104,51 @@ std::optional<gp_XYZ> unitOf(const QJsonValue &value) {
 }
 
 // The design's point clouds' names and boxes, kept in the panel's state.
-void keepClouds(CommandState &state, const CommandContext &context) {
+void keepClouds(CommandState& state, const CommandContext& context) {
   QJsonArray names;
   QJsonObject boxes;
   try {
-    for (const QJsonValue &value :
-         context.queryArray(QStringLiteral("point_clouds"))) {
+    for (const QJsonValue& value : context.queryArray(QStringLiteral("point_clouds"))) {
       const QJsonObject cloud = value.toObject();
       const QString name = cloud.value(QStringLiteral("name")).toString();
       names.append(name);
       boxes.insert(name, cloud.value(QStringLiteral("bounds")));
     }
-  } catch (const std::exception &) {
+  } catch (const std::exception&) {
   }
-  state.setObject(kClouds, {{QStringLiteral("names"), names},
-                            {QStringLiteral("bounds"), boxes}});
+  state.setObject(kClouds, {{QStringLiteral("names"), names}, {QStringLiteral("bounds"), boxes}});
 }
 
-QJsonArray cloudNames(const CommandState &state) {
+QJsonArray cloudNames(const CommandState& state) {
   return state.object(kClouds).value(QStringLiteral("names")).toArray();
 }
 
-QVector<QPair<QString, QString>> cloudChoices(const CommandState &state) {
+QVector<QPair<QString, QString>> cloudChoices(const CommandState& state) {
   QVector<QPair<QString, QString>> choices;
-  for (const QJsonValue &name : cloudNames(state)) {
+  for (const QJsonValue& name : cloudNames(state)) {
     choices.append({name.toString(), name.toString()});
   }
   return choices;
 }
 
 // The chosen cloud's box in the design: its eight corners.
-std::vector<gp_XYZ> boxCorners(const CommandState &state) {
-  const QJsonArray bounds = state.object(kClouds)
-                                .value(QStringLiteral("bounds"))
-                                .toObject()
-                                .value(state.choice(kCloud))
-                                .toArray();
-  const std::optional<gp_XYZ> low =
-      bounds.size() == 2 ? xyzOf(bounds.at(0)) : std::nullopt;
-  const std::optional<gp_XYZ> high =
-      bounds.size() == 2 ? xyzOf(bounds.at(1)) : std::nullopt;
+std::vector<gp_XYZ> boxCorners(const CommandState& state) {
+  const QJsonArray bounds =
+      state.object(kClouds).value(QStringLiteral("bounds")).toObject().value(state.choice(kCloud)).toArray();
+  const std::optional<gp_XYZ> low = bounds.size() == 2 ? xyzOf(bounds.at(0)) : std::nullopt;
+  const std::optional<gp_XYZ> high = bounds.size() == 2 ? xyzOf(bounds.at(1)) : std::nullopt;
   if (!low || !high) {
     return {};
   }
   std::vector<gp_XYZ> corners;
   for (int k = 0; k < 8; ++k) {
-    corners.emplace_back((k & 1) ? high->X() : low->X(),
-                         (k & 2) ? high->Y() : low->Y(),
+    corners.emplace_back((k & 1) ? high->X() : low->X(), (k & 2) ? high->Y() : low->Y(),
                          (k & 4) ? high->Z() : low->Z());
   }
   return corners;
 }
 
-std::optional<gp_XYZ> boxMiddle(const CommandState &state) {
+std::optional<gp_XYZ> boxMiddle(const CommandState& state) {
   const std::vector<gp_XYZ> corners = boxCorners(state);
   if (corners.empty()) {
     return std::nullopt;
@@ -172,10 +158,9 @@ std::optional<gp_XYZ> boxMiddle(const CommandState &state) {
 
 // The way towards the viewer at the cloud's middle, kept for the plane
 // the clicks are taken on.
-void keepView(CommandState &state, const CommandContext &context) {
+void keepView(CommandState& state, const CommandContext& context) {
   const std::optional<gp_XYZ> middle = boxMiddle(state);
-  const std::optional<gp_Dir> toward =
-      middle ? context.towardViewer(gp_Pnt(*middle)) : std::nullopt;
+  const std::optional<gp_Dir> toward = middle ? context.towardViewer(gp_Pnt(*middle)) : std::nullopt;
   if (!toward) {
     return;
   }
@@ -189,22 +174,19 @@ void keepView(CommandState &state, const CommandContext &context) {
 // of `point_clouds` changes. A hidden cloud has none.
 class ShownCloud {
 public:
-  const PointCloudDrawn *of(const QString &name,
-                            const CommandContext &context) {
+  const PointCloudDrawn* of(const QString& name, const CommandContext& context) {
     QJsonObject entry;
     try {
-      for (const QJsonValue &value :
-           context.queryArray(QStringLiteral("point_clouds"))) {
+      for (const QJsonValue& value : context.queryArray(QStringLiteral("point_clouds"))) {
         if (value.toObject().value(QStringLiteral("name")).toString() == name) {
           entry = value.toObject();
           break;
         }
       }
-    } catch (const std::exception &) {
+    } catch (const std::exception&) {
       return nullptr;
     }
-    if (entry.isEmpty() ||
-        !entry.value(QStringLiteral("visible")).toBool(true)) {
+    if (entry.isEmpty() || !entry.value(QStringLiteral("visible")).toBool(true)) {
       return nullptr;
     }
     entry.remove(QStringLiteral("slice"));
@@ -214,9 +196,8 @@ public:
     }
     try {
       m_drawn = pointCloudDrawnOf(context.queryObject(
-          {{QStringLiteral("query"), QStringLiteral("point_cloud_points")},
-           {QStringLiteral("name"), name}}));
-    } catch (const std::exception &) {
+          {{QStringLiteral("query"), QStringLiteral("point_cloud_points")}, {QStringLiteral("name"), name}}));
+    } catch (const std::exception&) {
       m_name.clear();
       return nullptr;
     }
@@ -235,9 +216,8 @@ private:
 // within a few pixels of the pointer's ray (through `onRay`, towards the
 // viewer), the one nearest the ray, or of those about as near the one
 // nearest the viewer. As Align Point Cloud's (PointCloudTools.cpp).
-std::optional<gp_XYZ> pointUnderPointer(const PointCloudDrawn &cloud,
-                                        const gp_Pnt &onRay,
-                                        const CommandContext &context) {
+std::optional<gp_XYZ> pointUnderPointer(const PointCloudDrawn& cloud, const gp_Pnt& onRay,
+                                        const CommandContext& context) {
   const std::optional<gp_Dir> toward = context.towardViewer(onRay);
   const double pixel = context.pixelSize(onRay);
   if (!toward || !std::isfinite(pixel) || pixel <= 0.0) {
@@ -253,14 +233,13 @@ std::optional<gp_XYZ> pointUnderPointer(const PointCloudDrawn &cloud,
     double along;
   };
   std::vector<Near> candidates;
-  const auto &m = cloud.linear;
-  const auto &t = cloud.translation;
+  const auto& m = cloud.linear;
+  const auto& t = cloud.translation;
   for (std::size_t i = 0; i < cloud.count(); ++i) {
     const double x = cloud.points[3 * i];
     const double y = cloud.points[3 * i + 1];
     const double z = cloud.points[3 * i + 2];
-    const gp_XYZ q(m[0][0] * x + m[0][1] * y + m[0][2] * z + t[0],
-                   m[1][0] * x + m[1][1] * y + m[1][2] * z + t[1],
+    const gp_XYZ q(m[0][0] * x + m[0][1] * y + m[0][2] * z + t[0], m[1][0] * x + m[1][1] * y + m[1][2] * z + t[1],
                    m[2][0] * x + m[2][1] * y + m[2][2] * z + t[2]);
     const gp_XYZ from = q - onRay.XYZ();
     const double along = from.Dot(way);
@@ -269,8 +248,7 @@ std::optional<gp_XYZ> pointUnderPointer(const PointCloudDrawn &cloud,
       continue;
     }
     const double size = context.pixelSize(gp_Pnt(q));
-    const double pixels =
-        off / (std::isfinite(size) && size > 0.0 ? size : pixel);
+    const double pixels = off / (std::isfinite(size) && size > 0.0 ? size : pixel);
     if (pixels <= kReach) {
       candidates.push_back({q, pixels, along});
     }
@@ -279,13 +257,12 @@ std::optional<gp_XYZ> pointUnderPointer(const PointCloudDrawn &cloud,
     return std::nullopt;
   }
   double nearest = candidates.front().pixels;
-  for (const Near &each : candidates) {
+  for (const Near& each : candidates) {
     nearest = std::min(nearest, each.pixels);
   }
-  const Near *front = nullptr;
-  for (const Near &each : candidates) {
-    if (each.pixels <= nearest + kAsNear &&
-        (front == nullptr || each.along > front->along)) {
+  const Near* front = nullptr;
+  for (const Near& each : candidates) {
+    if (each.pixels <= nearest + kAsNear && (front == nullptr || each.along > front->along)) {
       front = &each;
     }
   }
@@ -295,7 +272,7 @@ std::optional<gp_XYZ> pointUnderPointer(const PointCloudDrawn &cloud,
 // What the next click in the view is for.
 enum class Step { None, Base, XFace, XRound, XPoint, Origin };
 
-Step nextStep(const CommandState &state) {
+Step nextStep(const CommandState& state) {
   const QJsonObject picks = state.object(kPicks);
   if (state.choice(kBase) == QStringLiteral("face") && !picks.contains(kBase)) {
     return Step::Base;
@@ -307,25 +284,21 @@ Step nextStep(const CommandState &state) {
   if (x == QStringLiteral("round") && !picks.contains(QStringLiteral("x"))) {
     return Step::XRound;
   }
-  if (x == QStringLiteral("points") &&
-      picks.value(kXPoints).toArray().size() < 2) {
+  if (x == QStringLiteral("points") && picks.value(kXPoints).toArray().size() < 2) {
     return Step::XPoint;
   }
-  if (state.choice(kOrigin) == QStringLiteral("point") &&
-      !picks.contains(kOrigin)) {
+  if (state.choice(kOrigin) == QStringLiteral("point") && !picks.contains(kOrigin)) {
     return Step::Origin;
   }
   return Step::None;
 }
 
-QString stepHint(Step step, const CommandState &state) {
+QString stepHint(Step step, const CommandState& state) {
   switch (step) {
   case Step::Base:
-    return QObject::tr(
-        "Click a flat face of the scan: it becomes the ground (the XY plane).");
+    return QObject::tr("Click a flat face of the scan: it becomes the ground (the XY plane).");
   case Step::XFace:
-    return QObject::tr(
-        "Click a side face: the edge it makes with the base lies along X.");
+    return QObject::tr("Click a side face: the edge it makes with the base lies along X.");
   case Step::XRound:
     return QObject::tr("Click a round face, such as a spindle or a shaft: its "
                        "axis lies along X.");
@@ -341,7 +314,7 @@ QString stepHint(Step step, const CommandState &state) {
   return QString();
 }
 
-void dropPick(CommandState &state, const QString &key) {
+void dropPick(CommandState& state, const QString& key) {
   QJsonObject picks = state.object(kPicks);
   picks.remove(key);
   state.setObject(kPicks, picks);
@@ -357,16 +330,14 @@ struct Frame {
 };
 
 // The frame of the clicks and choices, or why there is none.
-std::optional<Frame> frameOf(const CommandState &state, QString *why) {
+std::optional<Frame> frameOf(const CommandState& state, QString* why) {
   const QJsonObject picks = state.object(kPicks);
   gp_XYZ z(0.0, 0.0, 1.0);
   std::optional<gp_XYZ> floor;
   if (state.choice(kBase) == QStringLiteral("face")) {
     const QJsonObject base = picks.value(kBase).toObject();
-    const std::optional<gp_XYZ> origin =
-        xyzOf(base.value(QStringLiteral("origin")));
-    const std::optional<gp_XYZ> normal =
-        unitOf(base.value(QStringLiteral("normal")));
+    const std::optional<gp_XYZ> origin = xyzOf(base.value(QStringLiteral("origin")));
+    const std::optional<gp_XYZ> normal = unitOf(base.value(QStringLiteral("normal")));
     if (!origin || !normal) {
       *why = stepHint(Step::Base, state);
       return std::nullopt;
@@ -382,9 +353,7 @@ std::optional<Frame> frameOf(const CommandState &state, QString *why) {
   gp_XYZ along(1.0, 0.0, 0.0);
   if (xBy == QStringLiteral("edge")) {
     const std::optional<gp_XYZ> side =
-        unitOf(picks.value(QStringLiteral("x"))
-                   .toObject()
-                   .value(QStringLiteral("normal")));
+        unitOf(picks.value(QStringLiteral("x")).toObject().value(QStringLiteral("normal")));
     if (!side) {
       *why = stepHint(Step::XFace, state);
       return std::nullopt;
@@ -392,9 +361,7 @@ std::optional<Frame> frameOf(const CommandState &state, QString *why) {
     along = z.Crossed(*side);
   } else if (xBy == QStringLiteral("round")) {
     const std::optional<gp_XYZ> axis =
-        unitOf(picks.value(QStringLiteral("x"))
-                   .toObject()
-                   .value(QStringLiteral("axis")));
+        unitOf(picks.value(QStringLiteral("x")).toObject().value(QStringLiteral("axis")));
     if (!axis) {
       *why = stepHint(Step::XRound, state);
       return std::nullopt;
@@ -402,10 +369,8 @@ std::optional<Frame> frameOf(const CommandState &state, QString *why) {
     along = *axis;
   } else if (xBy == QStringLiteral("points")) {
     const QJsonArray points = picks.value(kXPoints).toArray();
-    const std::optional<gp_XYZ> from =
-        points.size() == 2 ? xyzOf(points.at(0)) : std::nullopt;
-    const std::optional<gp_XYZ> to =
-        points.size() == 2 ? xyzOf(points.at(1)) : std::nullopt;
+    const std::optional<gp_XYZ> from = points.size() == 2 ? xyzOf(points.at(0)) : std::nullopt;
+    const std::optional<gp_XYZ> to = points.size() == 2 ? xyzOf(points.at(1)) : std::nullopt;
     if (!from || !to) {
       *why = stepHint(Step::XPoint, state);
       return std::nullopt;
@@ -448,7 +413,7 @@ std::optional<Frame> frameOf(const CommandState &state, QString *why) {
   } else {
     // As scanned, at the middle: the bottom of the box on XY.
     level = corners.front().Dot(z);
-    for (const gp_XYZ &corner : corners) {
+    for (const gp_XYZ& corner : corners) {
       level = std::min(level, corner.Dot(z));
     }
   }
@@ -458,27 +423,22 @@ std::optional<Frame> frameOf(const CommandState &state, QString *why) {
 
 // The motion that takes the frame onto the design's axes: a point's
 // coordinates in the frame.
-gp_Trsf motionOf(const Frame &frame) {
+gp_Trsf motionOf(const Frame& frame) {
   gp_Trsf motion;
-  motion.SetTransformation(
-      gp_Ax3(gp_Pnt(frame.at), gp_Dir(frame.z), gp_Dir(frame.x)));
+  motion.SetTransformation(gp_Ax3(gp_Pnt(frame.at), gp_Dir(frame.z), gp_Dir(frame.x)));
   return motion;
 }
 
-QJsonObject motionJson(const gp_Trsf &motion) {
+QJsonObject motionJson(const gp_Trsf& motion) {
   QJsonArray linear;
   for (int row = 1; row <= 3; ++row) {
-    linear.append(QJsonArray{motion.Value(row, 1), motion.Value(row, 2),
-                             motion.Value(row, 3)});
+    linear.append(QJsonArray{motion.Value(row, 1), motion.Value(row, 2), motion.Value(row, 3)});
   }
-  return {
-      {QStringLiteral("linear"), linear},
-      {QStringLiteral("translation"),
-       QJsonArray{motion.Value(1, 4), motion.Value(2, 4), motion.Value(3, 4)}}};
+  return {{QStringLiteral("linear"), linear},
+          {QStringLiteral("translation"), QJsonArray{motion.Value(1, 4), motion.Value(2, 4), motion.Value(3, 4)}}};
 }
 
-void addCircle(std::vector<std::vector<gp_Pnt>> &lines, const gp_XYZ &middle,
-               const gp_XYZ &normal, double radius) {
+void addCircle(std::vector<std::vector<gp_Pnt>>& lines, const gp_XYZ& middle, const gp_XYZ& normal, double radius) {
   if (normal.Modulus() < 1e-12 || !(radius > 0.0)) {
     return;
   }
@@ -488,14 +448,12 @@ void addCircle(std::vector<std::vector<gp_Pnt>> &lines, const gp_XYZ &middle,
   std::vector<gp_Pnt> ring;
   for (int k = 0; k <= 48; ++k) {
     const double a = 6.283185307179586 * k / 48.0; // a whole turn in 48 steps
-    ring.emplace_back(middle + u * (radius * std::cos(a)) +
-                      v * (radius * std::sin(a)));
+    ring.emplace_back(middle + u * (radius * std::cos(a)) + v * (radius * std::sin(a)));
   }
   lines.push_back(std::move(ring));
 }
 
-void addCross(std::vector<std::vector<gp_Pnt>> &lines, const gp_XYZ &at,
-              double arm) {
+void addCross(std::vector<std::vector<gp_Pnt>>& lines, const gp_XYZ& at, double arm) {
   for (int axis = 1; axis <= 3; ++axis) {
     gp_XYZ step(0.0, 0.0, 0.0);
     step.SetCoord(axis, arm);
@@ -504,12 +462,10 @@ void addCross(std::vector<std::vector<gp_Pnt>> &lines, const gp_XYZ &at,
 }
 
 // What the clicks found, for the panel.
-QString fitsText(const CommandState &state) {
+QString fitsText(const CommandState& state) {
   const QJsonObject picks = state.object(kPicks);
   QStringList parts;
-  const auto mm = [](double value) {
-    return QStringLiteral("%1 mm").arg(value, 0, 'f', 3);
-  };
+  const auto mm = [](double value) { return QStringLiteral("%1 mm").arg(value, 0, 'f', 3); };
   const QJsonObject base = picks.value(kBase).toObject();
   if (!base.isEmpty()) {
     parts << QObject::tr("Base: %1 points, flat within %2")
@@ -517,10 +473,8 @@ QString fitsText(const CommandState &state) {
                  .arg(mm(base.value(QStringLiteral("rms_mm")).toDouble()));
   }
   const QJsonObject x = picks.value(QStringLiteral("x")).toObject();
-  if (x.value(QStringLiteral("shape")).toString() ==
-      QStringLiteral("cylinder")) {
-    parts << QObject::tr("Round face: diameter %1")
-                 .arg(mm(2.0 * x.value(QStringLiteral("radius")).toDouble()));
+  if (x.value(QStringLiteral("shape")).toString() == QStringLiteral("cylinder")) {
+    parts << QObject::tr("Round face: diameter %1").arg(mm(2.0 * x.value(QStringLiteral("radius")).toDouble()));
   } else if (!x.isEmpty()) {
     parts << QObject::tr("Side face: %1 points, flat within %2")
                  .arg(x.value(QStringLiteral("points")).toInt())
@@ -531,7 +485,7 @@ QString fitsText(const CommandState &state) {
 
 } // namespace
 
-CommandDef pointCloudOriginCommand(DocumentHost &host, ChosenCloud chosen) {
+CommandDef pointCloudOriginCommand(DocumentHost& host, ChosenCloud chosen) {
   CommandDef def;
   def.id = QStringLiteral("insert.align_point_cloud_origin");
   def.name = QObject::tr("Align Point Cloud to Origin");
@@ -539,30 +493,25 @@ CommandDef pointCloudOriginCommand(DocumentHost &host, ChosenCloud chosen) {
   def.tooltip = QObject::tr("Squares a scan to the origin: click a flat face "
                             "for the ground and a side or round "
                             "face for the X axis");
-  def.keywords = {QStringLiteral("scan"),       QStringLiteral("align"),
-                  QStringLiteral("origin"),     QStringLiteral("level"),
-                  QStringLiteral("square"),     QStringLiteral("center"),
-                  QStringLiteral("centre"),     QStringLiteral("ground"),
-                  QStringLiteral("point cloud")};
+  def.keywords = {QStringLiteral("scan"),   QStringLiteral("align"),  QStringLiteral("origin"),
+                  QStringLiteral("level"),  QStringLiteral("square"), QStringLiteral("center"),
+                  QStringLiteral("centre"), QStringLiteral("ground"), QStringLiteral("point cloud")};
   def.modelCommand = true;
   def.editedKind = QStringLiteral("point cloud");
-  const QVector<QPair<QString, QString>> bases = {
-      {QStringLiteral("face"), QStringLiteral("Flat Face")},
-      {QStringLiteral("keep"), QStringLiteral("As Scanned")}};
-  const QVector<QPair<QString, QString>> xBys = {
-      {QStringLiteral("edge"), QStringLiteral("Side Face")},
-      {QStringLiteral("round"), QStringLiteral("Round Face")},
-      {QStringLiteral("points"), QStringLiteral("Two Points")},
-      {QStringLiteral("keep"), QStringLiteral("As Scanned")}};
-  const QVector<QPair<QString, QString>> origins = {
-      {QStringLiteral("middle"), QStringLiteral("Middle of Scan")},
-      {QStringLiteral("point"), QStringLiteral("Picked Point")}};
+  const QVector<QPair<QString, QString>> bases = {{QStringLiteral("face"), QStringLiteral("Flat Face")},
+                                                  {QStringLiteral("keep"), QStringLiteral("As Scanned")}};
+  const QVector<QPair<QString, QString>> xBys = {{QStringLiteral("edge"), QStringLiteral("Side Face")},
+                                                 {QStringLiteral("round"), QStringLiteral("Round Face")},
+                                                 {QStringLiteral("points"), QStringLiteral("Two Points")},
+                                                 {QStringLiteral("keep"), QStringLiteral("As Scanned")}};
+  const QVector<QPair<QString, QString>> origins = {{QStringLiteral("middle"), QStringLiteral("Middle of Scan")},
+                                                    {QStringLiteral("point"), QStringLiteral("Picked Point")}};
   const auto shown = std::make_shared<ShownCloud>();
   def.inputs = {
       choiceInput(kCloud, QObject::tr("Point Cloud"), {}, QString())
           .withChoices(cloudChoices)
           .withTooltip(QObject::tr("The scanned points to square up"))
-          .withOnChange([](CommandState &state, const CommandContext &context) {
+          .withOnChange([](CommandState& state, const CommandContext& context) {
             state.setObject(kPicks, QJsonObject());
             keepView(state, context);
           }),
@@ -570,34 +519,25 @@ CommandDef pointCloudOriginCommand(DocumentHost &host, ChosenCloud chosen) {
           .withTooltip(QObject::tr("The ground the scan stands on: a flat face "
                                    "clicked becomes the XY plane, or "
                                    "the scan keeps its tilt"))
-          .withOnChange([](CommandState &state, const CommandContext &) {
-            dropPick(state, kBase);
-          }),
+          .withOnChange([](CommandState& state, const CommandContext&) { dropPick(state, kBase); }),
       flipInput(kFlipBase, QObject::tr("Flip Base"))
-          .withTooltip(QObject::tr(
-              "Turn the scan upside down: it hangs below the XY plane")),
+          .withTooltip(QObject::tr("Turn the scan upside down: it hangs below the XY plane")),
       choiceInput(kXBy, QObject::tr("X Axis"), xBys, QStringLiteral("edge"))
-          .withTooltip(QObject::tr(
-              "What lies along X: the edge a side face makes with the base, "
-              "the axis of a "
-              "round face, the line through two points, or as scanned"))
-          .withOnChange([](CommandState &state, const CommandContext &) {
+          .withTooltip(QObject::tr("What lies along X: the edge a side face makes with the base, "
+                                   "the axis of a "
+                                   "round face, the line through two points, or as scanned"))
+          .withOnChange([](CommandState& state, const CommandContext&) {
             dropPick(state, QStringLiteral("x"));
             dropPick(state, kXPoints);
           }),
-      flipInput(kFlipX, QObject::tr("Flip X"))
-          .withTooltip(QObject::tr("Turn the scan half round about Z")),
-      choiceInput(kOrigin, QObject::tr("Origin"), origins,
-                  QStringLiteral("middle"))
+      flipInput(kFlipX, QObject::tr("Flip X")).withTooltip(QObject::tr("Turn the scan half round about Z")),
+      choiceInput(kOrigin, QObject::tr("Origin"), origins, QStringLiteral("middle"))
           .withTooltip(QObject::tr("What goes to the origin: the middle of the "
                                    "scan, or a point clicked; the base "
                                    "stays on the XY plane"))
-          .withOnChange([](CommandState &state, const CommandContext &) {
-            dropPick(state, kOrigin);
-          }),
+          .withOnChange([](CommandState& state, const CommandContext&) { dropPick(state, kOrigin); }),
   };
-  def.preselect = [chosen](const Selection &, CommandState &state,
-                           const CommandContext &context) {
+  def.preselect = [chosen](const Selection&, CommandState& state, const CommandContext& context) {
     keepClouds(state, context);
     const QJsonArray names = cloudNames(state);
     const QString given = chosen ? chosen() : QString();
@@ -612,7 +552,7 @@ CommandDef pointCloudOriginCommand(DocumentHost &host, ChosenCloud chosen) {
   // the click's point there standing for the pointer's ray; the cloud's
   // point the view shows under it is taken. Only while a click is wanted:
   // the scan is drawn where it lies until then.
-  def.cursorPlane = [](const CommandState &state) -> std::optional<gp_Ax3> {
+  def.cursorPlane = [](const CommandState& state) -> std::optional<gp_Ax3> {
     if (nextStep(state) == Step::None) {
       return std::nullopt;
     }
@@ -620,31 +560,23 @@ CommandDef pointCloudOriginCommand(DocumentHost &host, ChosenCloud chosen) {
     if (!middle) {
       return std::nullopt;
     }
-    const std::optional<gp_XYZ> normal =
-        unitOf(state.object(kView).value(QStringLiteral("normal")));
-    return gp_Ax3(gp_Pnt(*middle),
-                  normal ? gp_Dir(*normal) : gp_Dir(0.0, 0.0, 1.0));
+    const std::optional<gp_XYZ> normal = unitOf(state.object(kView).value(QStringLiteral("normal")));
+    return gp_Ax3(gp_Pnt(*middle), normal ? gp_Dir(*normal) : gp_Dir(0.0, 0.0, 1.0));
   };
-  def.cursorPlaneMoved = [](const std::optional<gp_Pnt> &, CommandState &state,
-                            const CommandContext &context) {
+  def.cursorPlaneMoved = [](const std::optional<gp_Pnt>&, CommandState& state, const CommandContext& context) {
     keepView(state, context); // the view may have turned
     return false;
   };
-  def.cursorPlaneClicked = [&host, shown](const gp_Pnt &point,
-                                          CommandState &state,
-                                          const CommandContext &context) {
+  def.cursorPlaneClicked = [&host, shown](const gp_Pnt& point, CommandState& state, const CommandContext& context) {
     const Step step = nextStep(state);
     const QString cloud = state.choice(kCloud);
     if (step == Step::None || cloud.isEmpty()) {
       return false;
     }
-    const PointCloudDrawn *drawn = shown->of(cloud, context);
-    const std::optional<gp_XYZ> hit =
-        drawn != nullptr ? pointUnderPointer(*drawn, point, context)
-                         : std::nullopt;
+    const PointCloudDrawn* drawn = shown->of(cloud, context);
+    const std::optional<gp_XYZ> hit = drawn != nullptr ? pointUnderPointer(*drawn, point, context) : std::nullopt;
     if (!hit) {
-      host.showStatus(QObject::tr("Click on the points of %1.").arg(cloud),
-                      NoticeLevel::Hint);
+      host.showStatus(QObject::tr("Click on the points of %1.").arg(cloud), NoticeLevel::Hint);
       return false;
     }
     QJsonObject picks = state.object(kPicks);
@@ -665,18 +597,14 @@ CommandDef pointCloudOriginCommand(DocumentHost &host, ChosenCloud chosen) {
           {QStringLiteral("name"), cloud},
           {QStringLiteral("center"), pointJson(*hit)},
           {QStringLiteral("radius"), radius},
-          {QStringLiteral("shape"), step == Step::XRound
-                                        ? QStringLiteral("cylinder")
-                                        : QStringLiteral("plane")}};
-      if (const std::optional<gp_Dir> toward =
-              context.towardViewer(gp_Pnt(*hit))) {
-        request.insert(QStringLiteral("toward"),
-                       QJsonArray{toward->X(), toward->Y(), toward->Z()});
+          {QStringLiteral("shape"), step == Step::XRound ? QStringLiteral("cylinder") : QStringLiteral("plane")}};
+      if (const std::optional<gp_Dir> toward = context.towardViewer(gp_Pnt(*hit))) {
+        request.insert(QStringLiteral("toward"), QJsonArray{toward->X(), toward->Y(), toward->Z()});
       }
       QJsonObject fit;
       try {
         fit = context.queryObject(request);
-      } catch (const std::exception &error) {
+      } catch (const std::exception& error) {
         host.showStatus(errorText(error), NoticeLevel::Warning);
         return false;
       }
@@ -688,7 +616,7 @@ CommandDef pointCloudOriginCommand(DocumentHost &host, ChosenCloud chosen) {
     return true;
   };
   // Backspace takes the last click back.
-  def.backspace = [](CommandState &state, const CommandContext &) {
+  def.backspace = [](CommandState& state, const CommandContext&) {
     QJsonObject picks = state.object(kPicks);
     if (picks.contains(kOrigin)) {
       picks.remove(kOrigin);
@@ -706,12 +634,10 @@ CommandDef pointCloudOriginCommand(DocumentHost &host, ChosenCloud chosen) {
     state.setObject(kPicks, picks);
     return true;
   };
-  def.build = [](const CommandState &state, const CommandContext &) -> Built {
+  def.build = [](const CommandState& state, const CommandContext&) -> Built {
     const QString cloud = state.choice(kCloud);
     if (cloud.isEmpty()) {
-      return Built::failure(
-          QObject::tr("Insert a point cloud first (Insert › Point Cloud)."),
-          kCloud);
+      return Built::failure(QObject::tr("Insert a point cloud first (Insert › Point Cloud)."), kCloud);
     }
     const Step step = nextStep(state);
     if (step != Step::None) {
@@ -725,58 +651,45 @@ CommandDef pointCloudOriginCommand(DocumentHost &host, ChosenCloud chosen) {
     // Turned about the point that goes to the origin, then moved by it
     // back to the origin: a point's coordinates in the frame.
     const gp_Trsf motion = motionOf(*frame);
-    QJsonObject command{
-        {QStringLiteral("cmd"), QStringLiteral("move_point_cloud")},
-        {QStringLiteral("name"), cloud},
-        {QStringLiteral("translate"),
-         QJsonArray{-frame->at.X(), -frame->at.Y(), -frame->at.Z()}}};
+    QJsonObject command{{QStringLiteral("cmd"), QStringLiteral("move_point_cloud")},
+                        {QStringLiteral("name"), cloud},
+                        {QStringLiteral("translate"), QJsonArray{-frame->at.X(), -frame->at.Y(), -frame->at.Z()}}};
     gp_Vec axis;
     double angle = 0.0;
     motion.GetRotation().GetVectorAndAngle(axis, angle);
     if (std::abs(angle) > 1e-12 && axis.Magnitude() > 1e-12) {
       axis.Normalize();
-      command.insert(
-          QStringLiteral("rotate"),
-          QJsonObject{{QStringLiteral("origin"), pointJson(frame->at)},
-                      {QStringLiteral("axis"),
-                       QJsonArray{axis.X(), axis.Y(), axis.Z()}},
-                      {QStringLiteral("angle"), qRadiansToDegrees(angle)}});
+      command.insert(QStringLiteral("rotate"),
+                     QJsonObject{{QStringLiteral("origin"), pointJson(frame->at)},
+                                 {QStringLiteral("axis"), QJsonArray{axis.X(), axis.Y(), axis.Z()}},
+                                 {QStringLiteral("angle"), qRadiansToDegrees(angle)}});
     }
     return Built::of({{QStringLiteral("commands"), QJsonArray{command}}});
   };
   // The clicked areas (a ring each, an axis' line, crosses at points) and
   // the scan drawn where it goes once every click is in.
-  def.viewLines = [&host](const CommandState &state,
-                          const CommandContext &context) {
+  def.viewLines = [&host](const CommandState& state, const CommandContext& context) {
     std::vector<std::vector<gp_Pnt>> lines;
     const QJsonObject picks = state.object(kPicks);
-    for (const QString &key : {kBase, QStringLiteral("x")}) {
+    for (const QString& key : {kBase, QStringLiteral("x")}) {
       const QJsonObject fit = picks.value(key).toObject();
       const double radius = fit.value(QStringLiteral("pick_radius")).toDouble();
-      if (fit.value(QStringLiteral("shape")).toString() ==
-          QStringLiteral("cylinder")) {
-        const std::optional<gp_XYZ> at =
-            xyzOf(fit.value(QStringLiteral("axis_point")));
-        const std::optional<gp_XYZ> axis =
-            unitOf(fit.value(QStringLiteral("axis")));
+      if (fit.value(QStringLiteral("shape")).toString() == QStringLiteral("cylinder")) {
+        const std::optional<gp_XYZ> at = xyzOf(fit.value(QStringLiteral("axis_point")));
+        const std::optional<gp_XYZ> axis = unitOf(fit.value(QStringLiteral("axis")));
         if (at && axis) {
-          lines.push_back({gp_Pnt(*at - *axis * (3.0 * radius)),
-                           gp_Pnt(*at + *axis * (3.0 * radius))});
-          addCircle(lines, *at, *axis,
-                    fit.value(QStringLiteral("radius")).toDouble());
+          lines.push_back({gp_Pnt(*at - *axis * (3.0 * radius)), gp_Pnt(*at + *axis * (3.0 * radius))});
+          addCircle(lines, *at, *axis, fit.value(QStringLiteral("radius")).toDouble());
         }
-      } else if (const std::optional<gp_XYZ> origin =
-                     xyzOf(fit.value(QStringLiteral("origin")))) {
-        if (const std::optional<gp_XYZ> normal =
-                unitOf(fit.value(QStringLiteral("normal")))) {
+      } else if (const std::optional<gp_XYZ> origin = xyzOf(fit.value(QStringLiteral("origin")))) {
+        if (const std::optional<gp_XYZ> normal = unitOf(fit.value(QStringLiteral("normal")))) {
           addCircle(lines, *origin, *normal, radius);
-          lines.push_back(
-              {gp_Pnt(*origin), gp_Pnt(*origin + *normal * radius)});
+          lines.push_back({gp_Pnt(*origin), gp_Pnt(*origin + *normal * radius)});
         }
       }
     }
     std::vector<gp_XYZ> points;
-    for (const QJsonValue &value : picks.value(kXPoints).toArray()) {
+    for (const QJsonValue& value : picks.value(kXPoints).toArray()) {
       if (const std::optional<gp_XYZ> p = xyzOf(value)) {
         points.push_back(*p);
       }
@@ -787,14 +700,12 @@ CommandDef pointCloudOriginCommand(DocumentHost &host, ChosenCloud chosen) {
     if (const std::optional<gp_XYZ> p = xyzOf(picks.value(kOrigin))) {
       points.push_back(*p);
     }
-    for (const gp_XYZ &p : points) {
+    for (const gp_XYZ& p : points) {
       const double pixel = context.pixelSize(gp_Pnt(p));
-      addCross(lines, p,
-               std::isfinite(pixel) && pixel > 0.0 ? 6.0 * pixel : 0.5);
+      addCross(lines, p, std::isfinite(pixel) && pixel > 0.0 ? 6.0 * pixel : 0.5);
     }
     QString why;
-    const std::optional<Frame> frame =
-        nextStep(state) == Step::None ? frameOf(state, &why) : std::nullopt;
+    const std::optional<Frame> frame = nextStep(state) == Step::None ? frameOf(state, &why) : std::nullopt;
     if (!frame) {
       host.previewPointCloudMotion(QString(), QJsonObject());
       return lines;
@@ -802,25 +713,21 @@ CommandDef pointCloudOriginCommand(DocumentHost &host, ChosenCloud chosen) {
     const gp_Trsf motion = motionOf(*frame);
     host.previewPointCloudMotion(state.choice(kCloud), motionJson(motion));
     // The marks go with the scan.
-    for (std::vector<gp_Pnt> &line : lines) {
-      for (gp_Pnt &p : line) {
+    for (std::vector<gp_Pnt>& line : lines) {
+      for (gp_Pnt& p : line) {
         p.Transform(motion);
       }
     }
     return lines;
   };
-  def.note = [](const CommandState &state, const CommandContext &) -> QString {
+  def.note = [](const CommandState& state, const CommandContext&) -> QString {
     const QString fits = fitsText(state);
-    const QString done = QObject::tr(
-        "OK moves the scan here. Backspace takes the last click back.");
+    const QString done = QObject::tr("OK moves the scan here. Backspace takes the last click back.");
     return fits.isEmpty() ? done : fits + QStringLiteral(". ") + done;
   };
-  def.ended = [&host](bool) {
-    host.previewPointCloudMotion(QString(), QJsonObject());
-  };
-  def.describe = [](const CommandState &state, const CommandContext &) {
-    return QStringLiteral("Aligned point cloud %1 to the origin")
-        .arg(state.choice(kCloud));
+  def.ended = [&host](bool) { host.previewPointCloudMotion(QString(), QJsonObject()); };
+  def.describe = [](const CommandState& state, const CommandContext&) {
+    return QStringLiteral("Aligned point cloud %1 to the origin").arg(state.choice(kCloud));
   };
   return def;
 }

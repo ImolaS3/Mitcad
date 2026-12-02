@@ -15,6 +15,6 @@ namespace mitcad {
 
 class DocumentHost;
 
-CommandDef pointCloudOriginCommand(DocumentHost &host, ChosenCloud chosen);
+CommandDef pointCloudOriginCommand(DocumentHost& host, ChosenCloud chosen);
 
 } // namespace mitcad
