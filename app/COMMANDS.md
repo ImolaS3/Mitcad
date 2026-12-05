@@ -38156,7 +38156,12 @@ body. Not MitCad's Align Point Cloud, which moves a cloud onto a body or
 another cloud. Reached from Insert, a cloud's Browser menu and the view's
 right-click menu for selected clouds.
 
-- **Inputs:** Point Cloud; Base (3 Points, the default, Flat Face, As
+- **Three picks, one per target:** XY Plane (what lies on XY), X Axis
+  (what lies along X; Two Points along a straight edge by default), Origin
+  (Picked Point by default, or Middle of Scan). While clicks remain, the
+  design's axes as they will lie on the scan are drawn over it where it
+  is (X long with an arrowhead, Y shorter, Z shortest).
+- **Inputs:** Point Cloud; XY Plane (3 Points, the default, Flat Face, As
   Scanned) with Flip Base; X Axis (First Base Edge, the default: from the
   base's first point to its second, Side Face, Side 3 Points, Round Face,
   Two Points, As Scanned) with Flip X;
