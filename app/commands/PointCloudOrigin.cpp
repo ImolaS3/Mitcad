@@ -660,6 +660,25 @@ CommandDef pointCloudOriginCommand(DocumentHost& host, ChosenCloud chosen) {
       return false;
     }
     QJsonObject picks = state.object(kPicks);
+    // A click on (nearly) the point just clicked for the same pick is taken
+    // once: a double click, or a click the view gives twice, would otherwise
+    // be the second end of the X axis, a line of no length whose direction
+    // is the scan's noise.
+    const QString list = step == Step::Base3    ? kBasePoints
+                         : step == Step::XSide3 ? kSidePoints
+                         : step == Step::XPoint ? kXPoints
+                                                : QString();
+    if (!list.isEmpty()) {
+      const double pixel = context.pixelSize(gp_Pnt(*hit));
+      const double apart = std::isfinite(pixel) && pixel > 0.0 ? 10.0 * pixel : 0.5;
+      for (const QJsonValue& value : picks.value(list).toArray()) {
+        const std::optional<gp_XYZ> before = xyzOf(value);
+        if (before && (*before - *hit).Modulus() < apart) {
+          host.showStatus(QObject::tr("That point is already clicked: click a point farther away."), NoticeLevel::Hint);
+          return false;
+        }
+      }
+    }
     if (step == Step::Base3 || step == Step::XSide3) {
       QString why;
       const bool base = step == Step::Base3;
