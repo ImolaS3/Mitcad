@@ -58,7 +58,7 @@
     QT_TRANSLATE_NOOP("Choice", "Flat Face"),    QT_TRANSLATE_NOOP("Choice", "As Scanned"),
     QT_TRANSLATE_NOOP("Choice", "Side Face"),    QT_TRANSLATE_NOOP("Choice", "Round Face"),
     QT_TRANSLATE_NOOP("Choice", "Two Points"),   QT_TRANSLATE_NOOP("Choice", "Middle of Scan"),
-    QT_TRANSLATE_NOOP("Choice", "Picked Point"),
+    QT_TRANSLATE_NOOP("Choice", "Picked Point"), QT_TRANSLATE_NOOP("Choice", "First Base Edge"),
 };
 
 namespace mitcad {
@@ -309,7 +309,8 @@ QString stepHint(Step step, const CommandState& state) {
   case Step::Base:
     return QObject::tr("Click a flat face of the scan: it becomes the ground (the XY plane).");
   case Step::Base3:
-    return QObject::tr("Click point %1 of 3 on the base: the plane through them becomes the ground (the XY plane).")
+    return QObject::tr("Click point %1 of 3 on the base: the plane through them becomes the ground (the XY plane). "
+                       "With First Base Edge, the first two along a straight edge set X.")
         .arg(state.object(kPicks).value(kBasePoints).toArray().size() + 1);
   case Step::XSide3:
     return QObject::tr("Click point %1 of 3 on a side: the edge its plane makes with the base lies along X.")
@@ -424,6 +425,19 @@ std::optional<Frame> frameOf(const CommandState& state, QString* why) {
       return std::nullopt;
     }
     along = *axis;
+  } else if (xBy == QStringLiteral("base_edge")) {
+    // From the base's first point to its second: click those two along a
+    // straight edge of the scan.
+    const QJsonArray points = picks.value(kBasePoints).toArray();
+    const std::optional<gp_XYZ> from = points.size() == 3 ? xyzOf(points.at(0)) : std::nullopt;
+    const std::optional<gp_XYZ> to = points.size() == 3 ? xyzOf(points.at(1)) : std::nullopt;
+    if (!from || !to) {
+      *why = state.choice(kBase) == QStringLiteral("points")
+                 ? stepHint(Step::Base3, state)
+                 : QObject::tr("First Base Edge needs the base by 3 Points: choose another X Axis.");
+      return std::nullopt;
+    }
+    along = *to - *from;
   } else if (xBy == QStringLiteral("points")) {
     const QJsonArray points = picks.value(kXPoints).toArray();
     const std::optional<gp_XYZ> from = points.size() == 2 ? xyzOf(points.at(0)) : std::nullopt;
@@ -561,7 +575,8 @@ CommandDef pointCloudOriginCommand(DocumentHost& host, ChosenCloud chosen) {
   const QVector<QPair<QString, QString>> bases = {{QStringLiteral("points"), QStringLiteral("3 Points")},
                                                   {QStringLiteral("face"), QStringLiteral("Flat Face")},
                                                   {QStringLiteral("keep"), QStringLiteral("As Scanned")}};
-  const QVector<QPair<QString, QString>> xBys = {{QStringLiteral("edge"), QStringLiteral("Side Face")},
+  const QVector<QPair<QString, QString>> xBys = {{QStringLiteral("base_edge"), QStringLiteral("First Base Edge")},
+                                                 {QStringLiteral("edge"), QStringLiteral("Side Face")},
                                                  {QStringLiteral("side3"), QStringLiteral("Side 3 Points")},
                                                  {QStringLiteral("round"), QStringLiteral("Round Face")},
                                                  {QStringLiteral("points"), QStringLiteral("Two Points")},
@@ -586,8 +601,9 @@ CommandDef pointCloudOriginCommand(DocumentHost& host, ChosenCloud chosen) {
           }),
       flipInput(kFlipBase, QObject::tr("Flip Base"))
           .withTooltip(QObject::tr("Turn the scan upside down: it hangs below the XY plane")),
-      choiceInput(kXBy, QObject::tr("X Axis"), xBys, QStringLiteral("edge"))
-          .withTooltip(QObject::tr("What lies along X: the edge a side face (or the plane through three points "
+      choiceInput(kXBy, QObject::tr("X Axis"), xBys, QStringLiteral("base_edge"))
+          .withTooltip(QObject::tr("What lies along X: the line from the base's first point to its second, the edge a "
+                                   "side face (or the plane through three points "
                                    "on a side) makes with the base, the axis of a round face, the line through "
                                    "two points, or as scanned"))
           .withOnChange([](CommandState& state, const CommandContext&) {

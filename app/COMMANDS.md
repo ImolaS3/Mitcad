@@ -38157,7 +38157,8 @@ another cloud. Reached from Insert, a cloud's Browser menu and the view's
 right-click menu for selected clouds.
 
 - **Inputs:** Point Cloud; Base (3 Points, the default, Flat Face, As
-  Scanned) with Flip Base; X Axis (Side Face, Side 3 Points, Round Face,
+  Scanned) with Flip Base; X Axis (First Base Edge, the default: from the
+  base's first point to its second, Side Face, Side 3 Points, Round Face,
   Two Points, As Scanned) with Flip X;
   Origin (Middle of Scan, Picked Point).
 - **Clicks:** on the scan's points (a plane through the cloud's middle
