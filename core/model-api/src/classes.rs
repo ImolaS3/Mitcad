@@ -652,6 +652,8 @@ const COMMANDS: &[(&str, ApiClass)] = &[
     ("remove_purchased_item", Model),
     // A body's print orientation: a face or a direction (mitcad#2910).
     ("set_print_orientation", Model),
+    // A point cloud shown within thin slabs about a plane.
+    ("set_point_cloud_slice", Model),
 ];
 
 /// Every query (its `query`) with its class. A `cache` query with `disk`
@@ -1027,6 +1029,8 @@ const QUERIES: &[(&str, ApiClass)] = &[
     ("cam_tools_export", Model),
     // Purchased items of a design (mitcad#2913).
     ("purchased_items", Model),
+    // Fork (FORK.md): a shape fitted to a cloud's points about a pick.
+    ("point_cloud_patch_fit", Model),
 ];
 
 fn class_in(table: &[(&str, ApiClass)], name: &str) -> Option<ApiClass> {

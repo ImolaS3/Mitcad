@@ -3370,6 +3370,47 @@ private:
   // Browser row gave, taken by the panel when it starts.
   void startPointCloudTool(const QString& command, const QString& name) override;
   QString m_pointCloudForTool;
+  // Fork (FORK.md), defined in MainWindowScanTools.cpp.
+  // Insert Points given a scan's file (.ply, .asc, .xyz, .pts): Insert >
+  // Point Cloud's panel with that file, as if chosen there. False while
+  // another command or a sketch is open.
+  bool insertPointCloudFile(const QString& path);
+  // Insert Points' file when it is a scan's (.ply, .asc, .xyz, .pts): handed
+  // to insertPointCloudFile, or a warning when it cannot be; false for any
+  // other file, which Insert Points reads itself.
+  bool insertScanPoints(const QString& path);
+  // A window selection in the view also selects the Browser rows of the
+  // shown point clouds it takes (view/PointClouds.hpp cloudsInWindow).
+  void selectPointCloudsInWindow(const QStringList& kept);
+  // The clouds a window selected, drawn in the selection's colour; the
+  // point cloud tools start with the first (mitcad: Slice Point Cloud).
+  void setSelectedPointClouds(const QStringList& names);
+  QStringList m_selectedPointClouds;
+  // Slice Point Cloud's preview (DocumentHost): the cloud and the slice
+  // tested; the slab points of each sliced or previewed cloud, by name, and
+  // the slice JSON each was asked for.
+  int previewPointCloudSlice(const QString& cloud, const QJsonObject& slice) override;
+  // The slab of a cloud for a slice (asked again only when it or the
+  // cloud's points change); followSlabs does it for every shown cloud and
+  // drops the slabs of clouds no longer sliced. drawSlab adds a sliced
+  // cloud's drawing (dimmed, its slab over it); false when not sliced.
+  void followSlab(const QString& name, const QJsonObject& slice);
+  void followSlabs();
+  bool drawSlab(const QString& name, std::vector<PointCloudDrawn>& drawn) const;
+  QString m_slicePreviewCloud;
+  QJsonObject m_slicePreview;
+  QHash<QString, PointCloudDrawn> m_pointCloudSlabs;
+  QHash<QString, QByteArray> m_pointCloudSlabKeys;
+  // Move Point Cloud's preview (DocumentHost; commands/PointCloudMove.cpp):
+  // the cloud drawn moved by the panel's motion ({linear, translation} in
+  // the design) until the panel closes. moveDrawn moves its drawings.
+  void previewPointCloudMotion(const QString& cloud, const QJsonObject& motion) override;
+  void moveDrawn(std::vector<PointCloudDrawn>& drawn) const;
+  QString m_motionPreviewCloud;
+  QJsonObject m_motionPreview;
+  // The view's right-click menu while point clouds are selected and
+  // nothing else: Move Point Cloud and Slice Point Cloud for the first.
+  void addScanToolsMenu(QMenu& menu, QStringList& entries);
   // The cloud a shown Point Cloud Deviation colours and what it measured
   // of it (no cloud: none shown).
   DeviationSample m_deviationSample;

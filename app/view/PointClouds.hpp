@@ -33,6 +33,15 @@ struct PointCloudDrawn {
   // The points a shown Point Cloud Deviation did not measure (mitcad#2265):
   // drawn dimmed (ColorRole::DeviationUnmeasured), without colours.
   bool unmeasured = false;
+  // Only the points within the cloud's slice (`point_cloud_points` asked
+  // with `sliced`): no deviation sample's indices fit them.
+  bool sliced = false;
+  // The points of a slice, drawn over the whole cloud (dimmed) in the
+  // role PreviewTarget, larger, without the file's colours.
+  bool highlighted = false;
+  // A cloud a window selected (MainWindow::selectPointCloudsInWindow):
+  // drawn in the selection's role, ColorRole::Select, without colours.
+  bool selected = false;
   std::size_t count() const { return points.size() / 3; }
 };
 

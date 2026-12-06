@@ -38061,3 +38061,133 @@ with no change of its own:
 - **A design inserted with options** lists its items as its options give
   them: changing an option in the component's Options changes the rows,
   and an item whose quantity becomes 0 leaves the list.
+
+## Slice Point Cloud
+
+A point cloud's points within thin slabs about a plane shown in the
+preview colour over the whole cloud (dimmed), to trace a scan's section
+in a sketch (`commands.md` "Point cloud slices";
+`commands/PointCloudSlice.cpp`, registered by
+`MainWindow::registerPointCloudCommands`).
+
+- **Insert › Slice Point Cloud** `insert.slice_point_cloud` (the Insert
+  group of the Solid tab, after Point Cloud; icon `point-cloud`; also a
+  cloud's row menu in the Browser, after *Reconstruct Mesh*, starting with
+  that cloud; the command search finds it by "slice", "section"): *Point
+  Cloud* (`cloud`), *Sections* (`sections`: Off, Single (default),
+  Parallel, Radial), *Plane* (`plane`: XY Plane, XZ Plane, YZ Plane, Picked
+  Plane or Face), *Picked Plane* (`picked_plane`, a construction plane or a
+  planar face), *Distance* (`offset`; not with Radial), *Thickness*
+  (`thickness`, `0.5 mm`), *Count* (`count`, 5; Parallel and Radial),
+  *Spacing* (`spacing`, `1 mm`; Parallel), *Axis* (`axis`: X Axis, Y Axis,
+  Z Axis (default), Picked Axis; Radial), *Picked Axis* (`picked_axis`: a
+  construction axis, a straight edge or a round face) and *Add Construction
+  Plane* (`construction_plane`, off).
+- **Placing it by dragging:** Distance starts at the middle of the cloud
+  along the plane's normal (`init`, and again when the cloud, Sections, the
+  plane or the picked plane changes), from the `point_clouds` query's box.
+  Distance has an arrow (as Offset Plane's) from the box's middle moved onto
+  the plane, along its normal; Thickness an arrow at the slab, its handle at
+  half the thickness. Each slab's plane is drawn across the cloud's box
+  (`viewLines`, at most 40), and the window draws the slice's points while
+  the inputs change (`DocumentHost::previewPointCloudSlice`: the model's
+  `point_cloud_points` with the panel's `slice`). The panel's note says
+  how many points the slice holds ("No points in the slice: drag the arrow
+  into the scan." when none) and where the scan lies from the plane; OK
+  refuses a slab beside the cloud's box in words.
+- OK runs `set_point_cloud_slice` (Off takes the slice off) and, with Add
+  Construction Plane, adds a construction plane at the first slab's middle
+  (an offset of the origin plane, else a fixed plane there) to sketch the
+  outline on, one undo step.
+- **View:** a sliced cloud is drawn whole in the role
+  `DeviationUnmeasured` and its slice's points over it in `PreviewTarget`,
+  4 pixels (`MainWindow::followSlab`, `drawPointClouds`); its whole points
+  are not asked again when only the slice changes.
+- **Window selection:** a window dragged over the view in no command also
+  selects the shown clouds it takes (to the right, at least 95 % of their
+  points in it, `kWindowShare`, since a scan keeps a few stray points; to
+  the left, any; `cloudsInWindow`). They are drawn in the selection's role
+  `Select` without their colours, their Browser rows are selected
+  (`BrowserPanel::selectPointClouds`, which takes the keyboard, so Delete
+  and the row's menu act on them), and a point cloud tool started next
+  (Slice Point Cloud, Align, Filter, Reconstruct Mesh) starts with the
+  first of them, as if its row had opened it. Shift or Ctrl keeps those
+  selected before; a click that does not add, Esc or a command started
+  takes them away. Logged `Selected point clouds: PointCloud1` (`none`)
+  and `Point clouds drawn: PointCloud1 1392952 points selected`.
+- **Insert Points** given a `.ply`, `.asc`, `.xyz` or `.pts` file hands it
+  to Insert › Point Cloud's panel, the file filled in (logged `Insert
+  Points: scan.ply handed to Point Cloud`); while a sketch or another
+  command is open it says to use Insert › Point Cloud instead.
+- **Log lines:** `Sliced point cloud Scan: single, plane xy, 0.500 mm
+  thick` (`, construction plane added`), `Slice of point cloud Scan off`;
+  `Point clouds drawn: Scan 1392952 points dimmed, Scan 5120 points in the
+  slice`.
+
+## Move Point Cloud with handles
+
+The fork's Move Point Cloud (FORK.md; `commands/PointCloudMove.cpp`,
+registered by `MainWindow::registerPointCloudCommands` in place of MitCad's
+own, with its id, name and `load`): Free Move's handles on a scan.
+
+- **Inputs:** Point Cloud; X, Y and Z Distance; X, Y and Z Angle. Each
+  value has its handle, all meeting at the middle of the cloud's box where
+  it goes: an arrow along each design axis and a ring about each, in the
+  axis' colour, large (`Manipulator::large`), the arrows stepping by the
+  box's size.
+- **Motion:** turned about X, then Y, then Z, about the box's middle, then
+  moved by the distances. OK runs one `move_point_cloud` (the turns as one
+  `rotate` about an axis through the middle), one undo step.
+- **Preview:** while the panel is open the window draws the cloud where
+  the motion puts it (`DocumentHost::previewPointCloudMotion`,
+  `MainWindow::moveDrawn`); Cancel puts it back.
+- **Starts with** the cloud whose Browser row opened it, else the first
+  selected by a window, else the design's first.
+- **The view's right-click menu,** while point clouds are selected and
+  nothing else, offers Move Point Cloud and Slice Point Cloud at its top
+  (`MainWindow::addScanToolsMenu`).
+
+## Align Point Cloud to Origin
+
+The fork's command to square a scan to the design's origin (FORK.md;
+`commands/PointCloudOrigin.cpp`, registered by
+`MainWindow::registerPointCloudCommands`), as Fusion's Align squares a
+body. Not MitCad's Align Point Cloud, which moves a cloud onto a body or
+another cloud. Reached from Insert, a cloud's Browser menu and the view's
+right-click menu for selected clouds.
+
+- **Three picks, one per target:** XY Plane (what lies on XY), X Axis
+  (what lies along X; Two Points along a straight edge by default), Origin
+  (Picked Point by default, or Middle of Scan). While clicks remain, the
+  design's axes as they will lie on the scan are drawn over it where it
+  is (X long with an arrowhead, Y shorter, Z shortest).
+- **Inputs:** Point Cloud; XY Plane (3 Points, the default, Flat Face, As
+  Scanned) with Flip Base; X Axis (First Base Edge, the default: from the
+  base's first point to its second, Side Face, Side 3 Points, Round Face,
+  Two Points, As Scanned) with Flip X;
+  Origin (Middle of Scan, Picked Point).
+- **Clicks:** on the scan's points (a plane through the cloud's middle
+  facing the view, the cloud's point under the pointer taken, as Align
+  Point Cloud's pairs), in order: the base, then what the X axis needs,
+  then the origin point; the panel and the view hint say which. A face
+  click fits the model's `point_cloud_patch_fit` (commands.md "Point
+  cloud patch fits") to the points within 25 pixels of it: a plane, or a
+  cylinder for Round Face. 3 Points (and Side 3 Points) take the plane
+  through three clicked points instead, its normal facing the viewer as a
+  face's, refused when the third lies on the line of the first two:
+  scans without a clean flat face, or a steadier plane than a fit. Backspace
+  takes the last click back (a three-point plane with its third point);
+  changing a choice drops its clicks.
+- **Frame:** the base's plane becomes XY, the outside of the face clicked
+  facing down (the scan stands on XY). X: the edge the side face makes
+  with the base, the round face's axis, or the line from the first point
+  to the second, laid onto the base. Origin: the middle of the cloud's box
+  or the picked point, the base staying on XY; with the base as scanned,
+  the box's bottom goes onto XY at the middle. Base and X as scanned with
+  the middle centres the scan on the origin.
+- **Preview and OK:** the clicked areas are drawn (a ring each, the
+  round face's axis, crosses at points, the triangle of three points); once every click is in, the
+  cloud is drawn where it goes (`DocumentHost::previewPointCloudMotion`)
+  with the marks. The panel's note gives each fit's points and flatness,
+  or the round face's diameter. OK runs one `move_point_cloud`: one undo
+  step, `Move PointCloud1`.

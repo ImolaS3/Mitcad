@@ -862,6 +862,11 @@ pub const QUERY_PURPOSES: &[(&str, &str)] = &[
         "purchased_items",
         "Lists the purchased items of the design, or of a component inserted with options, with the quantity and length their parameters give or why they give none.",
     ),
+    // Fork (FORK.md): a shape fitted to a cloud's points about a pick.
+    (
+        "point_cloud_patch_fit",
+        "Fits a plane or a cylinder to the points of a point cloud near a picked point, without changing anything.",
+    ),
 ];
 
 /// A query's purpose, when the catalog has one.

@@ -1604,12 +1604,16 @@ void MainWindow::insertSvg() {
 }
 
 void MainWindow::insertPoints() {
-  const QString path = dialogOpenFileName(this, tr("Insert Points"), dialogFolder(DialogGroup::Import),
-                                          tr("Point files (*.csv *.txt *.dat);;All files (*)"));
+  const QString path = dialogOpenFileName(
+      this, tr("Insert Points"), dialogFolder(DialogGroup::Import),
+      tr("Point files (*.csv *.txt *.dat);;Point clouds (*.ply *.asc *.xyz *.pts);;All files (*)"));
   if (path.isEmpty()) {
     return;
   }
   rememberDialogFolder(DialogGroup::Import, path);
+  if (insertScanPoints(path)) { // Fork hook (FORK.md): a scan's file is a point cloud.
+    return;
+  }
   QString error;
   if (!importPointFile(path, true, &error) && !error.isEmpty()) {
     qWarning().noquote() << QStringLiteral("Could not insert %1: %2").arg(path, error);

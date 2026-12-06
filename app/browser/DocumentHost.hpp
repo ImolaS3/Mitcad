@@ -372,6 +372,14 @@ public:
   // `insert.reconstruct_point_cloud`) opened on a cloud, from its row in
   // the Browser.
   virtual void startPointCloudTool(const QString& /*command*/, const QString& /*name*/) {}
+  // Slice Point Cloud's preview: the cloud drawn dimmed with the points of
+  // `slice` (a `set_point_cloud_slice` slice) over it; an empty cloud or
+  // slice ends it. Answers how many points the slice holds (-1: unknown).
+  virtual int previewPointCloudSlice(const QString& /*cloud*/, const QJsonObject& /*slice*/) { return -1; }
+  // Move Point Cloud's preview (fork, FORK.md): the cloud drawn moved by
+  // `motion` ({linear row by row, translation} in the design); an empty
+  // cloud or motion ends it.
+  virtual void previewPointCloudMotion(const QString& /*cloud*/, const QJsonObject& /*motion*/) {}
 };
 
 } // namespace mitcad

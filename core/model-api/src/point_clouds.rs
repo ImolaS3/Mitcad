@@ -27,7 +27,7 @@ use mitcad_model::point_cloud_tools::reconstruct::{self, ReconstructOptions};
 use mitcad_model::topo::FaceName;
 use mitcad_model::transform::Transform;
 use mitcad_model::{
-    AlignSettings, AlignStart, AlignTarget, CloudFilter, CloudInsert, CloudSource,
+    AlignSettings, AlignStart, AlignTarget, CloudFilter, CloudInsert, CloudSlice, CloudSource,
     DEFAULT_ALIGN_SAMPLES, DEFAULT_DEVIATION_TOLERANCE, DEFAULT_MAX_SAMPLES, DEFAULT_WORST,
     Document, PointCloudDeviation,
 };
@@ -98,6 +98,13 @@ named_enum! {
         },
         "delete_point_cloud" => Delete {
             name: String,
+        },
+        // Shown only within thin slabs about a plane (`slice`), or whole
+        // again (`slice` null or left out).
+        "set_point_cloud_slice" => Slice {
+            name: String,
+            #[serde(default)]
+            slice: Option<CloudSlice>,
         },
         // The point cloud tools (mitcad#2516): moved onto a body, a mesh
         // body or another cloud; filtered into a new cloud; rebuilt as a
@@ -493,6 +500,7 @@ pub(crate) fn run<K: Kernel>(
             doc.delete_point_cloud(&name)?;
             json!({})
         }
+        PointCloudCommand::Slice { name, slice } => doc.set_point_cloud_slice(&name, slice)?,
         PointCloudCommand::Align(fields) => {
             let settings = align_settings(&fields)?;
             doc.align_point_cloud(&fields.name, &settings)?.json()
@@ -551,8 +559,14 @@ pub(crate) fn clouds_json<K: Kernel>(doc: &Document<K>) -> Value {
 }
 
 /// The `point_cloud_points` query.
-pub(crate) fn points_json<K: Kernel>(doc: &Document<K>, name: &str) -> Result<Value, ApiError> {
-    Ok(doc.point_cloud_points_json(name)?)
+/// With `sliced`, a sliced cloud's points within its slabs only.
+pub(crate) fn points_json<K: Kernel>(
+    doc: &Document<K>,
+    name: &str,
+    sliced: bool,
+    slice: Option<&CloudSlice>,
+) -> Result<Value, ApiError> {
+    Ok(doc.point_cloud_points_json(name, sliced, slice)?)
 }
 
 /// The `point_cloud_deviation` query: the statistics, the worst points and,

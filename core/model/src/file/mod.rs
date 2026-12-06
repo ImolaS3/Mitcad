@@ -211,7 +211,9 @@
 //! `"visible": false`, `occurrence`, `placement` (`linear`, `translation`)
 //! unless it is the identity, `origin`, `file_name`, `file_points`,
 //! `points`: base64 of little-endian 32-bit floats, x, y, z per point from
-//! the origin, `colors`: base64 of r, g, b bytes per point), see
+//! the origin, `colors`: base64 of r, g, b bytes per point, `normals`:
+//! base64 of little-endian 32-bit floats, a unit x, y, z per point, when
+//! its file had normals), see
 //! [`crate::PointCloud`]. Point Cloud Deviation is an analysis (`type`
 //! `point_cloud_deviation` with `cloud`, `body`, `faces`, `tolerance`,
 //! `max_samples`, `signed`, `limit`).

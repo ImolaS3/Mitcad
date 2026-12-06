@@ -174,6 +174,7 @@ fn plan_clouds(serp: &Serp) -> Vec<PlannedCloud> {
                     .map(|p| std::array::from_fn(|k| (cloud.origin[k] + f64::from(p[k])) * mm))
                     .collect(),
                 colors: cloud.colors.clone(),
+                normals: None,
                 file_points: cloud.points.len(),
             },
             visible: serp.cloud_shown(cloud),

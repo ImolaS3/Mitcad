@@ -648,12 +648,20 @@ impl<K: Kernel> Document<K> {
                 .map(|&k| source.colors.as_slice()[k])
                 .collect()
         });
+        let normals = (!source.normals.is_empty()).then(|| {
+            filtered
+                .kept
+                .iter()
+                .map(|&k| source.normals.as_slice()[k].map(f64::from))
+                .collect()
+        });
         let mut cloud = PointCloud::from_data(
             &new_name,
             &source.file_name,
             CloudData {
                 points,
                 colors,
+                normals,
                 file_points: 0,
             },
         )

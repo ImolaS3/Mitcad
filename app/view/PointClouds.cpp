@@ -13,6 +13,7 @@ namespace mitcad {
 PointCloudDrawn pointCloudDrawnOf(const QJsonObject& answer) {
   PointCloudDrawn drawn;
   drawn.name = answer.value(QStringLiteral("name")).toString();
+  drawn.sliced = answer.value(QStringLiteral("sliced")).toBool();
   const QByteArray points = QByteArray::fromBase64(answer.value(QStringLiteral("points")).toString().toLatin1());
   const std::size_t count = static_cast<std::size_t>(points.size()) / 12;
   drawn.points.resize(count * 3);
@@ -98,9 +99,12 @@ QString pointCloudsLog(const std::vector<PointCloudDrawn>& drawn) {
     parts << QStringLiteral("%1 %2 points%3")
                  .arg(cloud.name)
                  .arg(static_cast<qulonglong>(cloud.count()))
-                 .arg(cloud.unmeasured       ? QStringLiteral(" not measured")
-                      : cloud.colors.empty() ? QString()
-                                             : QStringLiteral(" coloured"));
+                 .arg(cloud.highlighted                   ? QStringLiteral(" in the slice")
+                      : cloud.selected                   ? QStringLiteral(" selected")
+                      : cloud.unmeasured && cloud.sliced ? QStringLiteral(" dimmed")
+                      : cloud.unmeasured                 ? QStringLiteral(" not measured")
+                      : cloud.colors.empty()             ? QString()
+                                                         : QStringLiteral(" coloured"));
   }
   return QStringLiteral("Point clouds drawn: ") + parts.join(QStringLiteral(", "));
 }

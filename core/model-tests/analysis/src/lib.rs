@@ -55,3 +55,4 @@ mod interference_placement_tests;
 // Trace Image: an image reference traced into a sketch's curves
 // (mitcad#2674).
 mod image_trace_tests;
+mod point_cloud_slice_tests;

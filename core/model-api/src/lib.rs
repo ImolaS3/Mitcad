@@ -1616,6 +1616,10 @@ named_enum! {
         "point_clouds" => PointClouds,
         "point_cloud_points" => PointCloudPoints {
             name: String,
+            #[serde(default)]
+            sliced: bool,
+            #[serde(default)]
+            slice: Option<mitcad_model::CloudSlice>,
         },
         "point_cloud_deviation" => PointCloudDeviation(Box<point_clouds::DeviationQuery>),
         // A point file for Insert Points (mitcad#2232, `sketch.rs`).
@@ -1724,6 +1728,9 @@ named_enum! {
             #[serde(default)]
             component: Option<String>,
         },
+        // Fork (FORK.md): a plane or a cylinder fitted to a cloud's points
+        // about a pick (`point_cloud_fits.rs`).
+        "point_cloud_patch_fit" => PointCloudPatchFit(Box<mitcad_model::PatchFitQuery>),
     }
 }
 
@@ -2601,7 +2608,11 @@ impl<K: Kernel> DocumentApi<K> for Document<K> {
             Query::PrintServiceCheck(query) => print_service::query(self, &query)?,
             // Point clouds and Point Cloud Deviation (mitcad#2240).
             Query::PointClouds => point_clouds::clouds_json(self),
-            Query::PointCloudPoints { name } => point_clouds::points_json(self, &name)?,
+            Query::PointCloudPoints {
+                name,
+                sliced,
+                slice,
+            } => point_clouds::points_json(self, &name, sliced, slice.as_ref())?,
             Query::PointCloudDeviation(query) => point_clouds::deviation_json(self, *query)?,
             // A point file for Insert Points (mitcad#2232).
             Query::PointsInfo { path } => sketch::points_info_json(&path)?,
@@ -2670,6 +2681,8 @@ impl<K: Kernel> DocumentApi<K> for Document<K> {
             Query::PurchasedItems { component } => {
                 purchased_items::items_json(self, component.as_deref())?
             }
+            // Fork (FORK.md): a shape fitted to a cloud's points.
+            Query::PointCloudPatchFit(query) => self.point_cloud_patch_fit_json(&query)?,
         };
         // A result with `warnings` lists them as `notices` too (mitcad#1040).
         notice::add_notices(&mut result);

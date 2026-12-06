@@ -24,6 +24,9 @@
 #include <QtMath>
 
 #include "commands/CommandSupport.hpp"
+#include "commands/PointCloudMove.hpp"
+#include "commands/PointCloudOrigin.hpp"
+#include "commands/PointCloudSlice.hpp"
 #include "commands/PointCloudTools.hpp"
 #include "framework/CommandRegistry.hpp"
 #include "framework/DialogFolders.hpp"
@@ -84,9 +87,9 @@ void MainWindow::registerPointCloudCommands() {
   insert.id = kInsertCloudId;
   insert.name = tr("Point Cloud");
   insert.icon = QStringLiteral("point-cloud");
-  insert.tooltip = tr("Brings a scan's points in as a reference: PLY, XYZ, PTS or CSV");
-  insert.keywords = {QStringLiteral("scan"), QStringLiteral("ply"), QStringLiteral("xyz"), QStringLiteral("pts"),
-                     QStringLiteral("csv"), QStringLiteral("lidar"), QStringLiteral("points"),
+  insert.tooltip = tr("Brings a scan's points in as a reference: PLY, XYZ, ASC, PTS or CSV");
+  insert.keywords = {QStringLiteral("scan"), QStringLiteral("ply"), QStringLiteral("xyz"), QStringLiteral("asc"),
+                     QStringLiteral("pts"), QStringLiteral("csv"), QStringLiteral("lidar"), QStringLiteral("points"),
                      QStringLiteral("insert point cloud")};
   insert.modelCommand = true;
   insert.inputs = {
@@ -97,7 +100,7 @@ void MainWindow::registerPointCloudCommands() {
           [this](int, const CommandState&, const CommandContext&) {
             const QString path = dialogOpenFileName(
                 this, tr("Insert Point Cloud"), dialogFolder(DialogGroup::Import),
-                tr("Point clouds (*.ply *.xyz *.pts *.csv *.txt);;All files (*)"));
+                tr("Point clouds (*.ply *.xyz *.asc *.pts *.csv *.txt);;All files (*)"));
             if (!path.isEmpty()) {
               rememberDialogFolder(DialogGroup::Import, path);
               qDebug().noquote() << QStringLiteral("Point Cloud file chosen: %1").arg(QFileInfo(path).fileName());
@@ -192,14 +195,18 @@ void MainWindow::registerPointCloudCommands() {
   move.describe = [](const CommandState& state, const CommandContext&) {
     return QStringLiteral("Moved point cloud %1").arg(state.choice(QStringLiteral("cloud")));
   };
-  m_registry->add(move);
 
   // The point cloud tools (mitcad#2516): each starts with the cloud whose
-  // Browser row opened it, taken once.
+  // Browser row opened it, taken once, else the first a window selected.
+  // (startFeatureCommand passes that one as if its row had.)
   const ChosenCloud chosen = [this] { return std::exchange(m_pointCloudForTool, QString()); };
+  // Fork hook (FORK.md): Move Point Cloud with arrows and rings to drag.
+  m_registry->add(pointCloudMoveCommand(*this, move, chosen));
+  m_registry->add(pointCloudOriginCommand(*this, chosen)); // Fork hook (FORK.md): Align to Origin.
   m_registry->add(pointCloudAlignCommand(*this, chosen));
   m_registry->add(pointCloudFilterCommand(chosen));
   m_registry->add(pointCloudReconstructCommand(chosen));
+  m_registry->add(pointCloudSliceCommand(*this, chosen));
 }
 
 void MainWindow::startPointCloudTool(const QString& command, const QString& name) {
@@ -232,11 +239,13 @@ void MainWindow::followPointClouds() {
   QHash<QString, PointCloudDrawn> points;
   QHash<QString, QByteArray> keys;
   for (const QJsonValue& value : m_snapshot.pointClouds) {
-    const QJsonObject entry = value.toObject();
+    QJsonObject entry = value.toObject();
     if (!entry.value(QStringLiteral("visible")).toBool(true)) {
       continue;
     }
     const QString name = entry.value(QStringLiteral("name")).toString();
+    // Fork hook (FORK.md): a slice is drawn over the points, not part of the key.
+    entry.remove(QStringLiteral("slice"));
     const QByteArray key = compactJson(entry);
     if (m_pointCloudKeys.value(name) == key && m_pointCloudPoints.contains(name)) {
       points.insert(name, m_pointCloudPoints.value(name));
@@ -254,6 +263,7 @@ void MainWindow::followPointClouds() {
   }
   m_pointCloudPoints = points;
   m_pointCloudKeys = keys;
+  followSlabs(); // Fork hook (FORK.md): Slice Point Cloud's slabs.
   drawPointClouds();
 }
 
@@ -261,6 +271,9 @@ void MainWindow::drawPointClouds() {
   std::vector<PointCloudDrawn> drawn;
   for (const QString& name : shownPointClouds(m_snapshot.pointClouds)) {
     if (!m_pointCloudPoints.contains(name)) {
+      continue;
+    }
+    if (drawSlab(name, drawn)) { // Fork hook (FORK.md): a sliced cloud.
       continue;
     }
     if (name == m_deviationSample.cloud) {
@@ -272,8 +285,11 @@ void MainWindow::drawPointClouds() {
       }
       continue;
     }
-    drawn.push_back(m_pointCloudPoints.value(name));
+    PointCloudDrawn cloud = m_pointCloudPoints.value(name);
+    cloud.selected = m_selectedPointClouds.contains(name); // Fork hook (FORK.md).
+    drawn.push_back(std::move(cloud));
   }
+  moveDrawn(drawn); // Fork hook (FORK.md): Move Point Cloud's preview.
   m_viewer->setPointClouds(drawn);
 }
 
